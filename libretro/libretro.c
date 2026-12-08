@@ -1416,6 +1416,7 @@ static void resetAdvance(struct GBA* machine) {
 static void applyCpuClock(bool loaded) {
 	libretroGbSetCpuClock(4 + clockNow(), loaded);
 	bool const interpreter = optionIs(environment, "arq_gba_cpu_core", "interpreter");
+	libretroGbSetRecompiler(!interpreter);
 	for (int i = 0; !gameBoy && i < playersHere; ++i) {
 		gbaSetOverclock(gbas[i], clockNow());
 		gbaSetInterpreter(gbas[i], interpreter);
@@ -3485,6 +3486,8 @@ static bool loadGameBoy(const struct retro_game_info* game, const struct retro_g
 	readClockOptions(false);
 	booting = true;
 	libretroGbSetCpuClock(4 + clockNow(), false);
+	// The Game Boy starts on the CPU Emulation chosen, without generating code for the interpreter.
+	libretroGbSetRecompiler(!optionIs(environment, "arq_gba_cpu_core", "interpreter"));
 	char error[256];
 	libretroGbSelect(0);
 	// An Action Replay runs the game on top of it, which the Game Boy core loads as its cartridge.
@@ -5728,6 +5731,24 @@ bool retro_serialize(void* data, size_t size) {
 }
 
 bool retro_unserialize(const void* data, size_t size) {
+	// A Game Boy state from a 32-bit build up to 2.2 is a few bytes short in its consoles' parts:
+	// widened, it loads as one from now. (If the shortfall ever left the rounded length the same, it
+	// would load as it is.)
+	if (gameBoy && consolesStateSize()) {
+		size_t const narrowConsoles = consolesStateSize() - libretroGbNarrowShortfall();
+		size_t const narrow = (stateUsed() - libretroGbNarrowShortfall() + 7) & ~(size_t) 7;
+		if (size == narrow && narrow != retro_serialize_size()) {
+			uint8_t* const wide = calloc(1, retro_serialize_size());
+			if (!wide) {
+				return false;
+			}
+			libretroGbWidenState(data, wide);
+			memcpy(wide + consolesStateSize(), (const uint8_t*) data + narrowConsoles, stateUsed() - consolesStateSize());
+			bool const loaded = retro_unserialize(wide, retro_serialize_size());
+			free(wide);
+			return loaded;
+		}
+	}
 	bool const byNetplay = checkNetplay();
 	// A state from before Pass Around was kept is as long as this one without it, and one from before
 	// the Action Replay's button and L3 were, without them.

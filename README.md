@@ -80,7 +80,7 @@ standalone frontend shows as one page with headers.
 | | BIOS (applies on restart) | Game Boy Advance | Nintendo's (System Folder), arqGBA's (Built In) |
 | | CPU Clock | Both | 100%, 25% to 400% in steps of 25% |
 | | CPU Clock During Boot | Both | 100%, CPU Clock (with CPU Clock not at 100%) |
-| | CPU Emulation | Game Boy Advance | Recompiler, Interpreter |
+| | CPU Emulation | Both | Recompiler, Interpreter |
 | | Low Memory (applies when a game is opened) | Game Boy Advance | Off, On |
 | | Game Boy Model (applies on restart) | Game Boy | Auto, Game Boy, Game Boy Pocket / Light, Game Boy Color, Game Boy Advance |
 | | Game Boy Boot ROM (applies on restart) | Game Boy | Nintendo's (System Folder), arqGBA's (Built In), Off |
@@ -195,6 +195,9 @@ The recompiler turns the game's code into the host's own and is the fastest. The
 the game one instruction at a time and generates no code, for systems that don't allow it; it is
 slower. Both have the same timing, so the game runs the same way on either, save states move between
 them, and netplay players can use different ones. The setting can be changed while a game runs.
+For Game Boy and Game Boy Color games the recompiler is Arqulators' SM83 recompiler, for x86-64,
+AArch64 and 32-bit ARM (ARMv7) on Linux and Android, at a CPU Clock of 100%. Elsewhere, and at other
+clocks, those games run on the interpreter, as the boot ROM always does.
 
 ### Low Memory
 

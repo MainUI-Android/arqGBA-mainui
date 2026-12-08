@@ -87,6 +87,8 @@ static char* systemPath;
 static bool hasSystemPath;
 // The boot ROM choice from the option.
 static enum LibretroGbBoot bootWanted = LIBRETRO_GB_BOOT_NINTENDO;
+// CPU Emulation from the option: the recompiler, or the interpreter.
+static bool recompilerWanted = true;
 // -1, or the kind of Mega Duck cartridge (see libretroGbSetMegaDuck)
 static int megaDuckKind = -1;
 // The Mega Duck laptop's controller on the serial port (see libretroGbSetMegaDuckLaptop)
@@ -896,8 +898,25 @@ static void applyCodes(struct Console* c) {
 	}
 }
 
+// Puts a console on the CPU Emulation chosen. The recompiler starts the first time it is wanted and
+// then stays, the interpreter running through it while that is chosen (gbJitSetInterpreter), so a
+// console only on the interpreter never generates code.
+static void applyRecompiler(struct GB* gb) {
+	if (recompilerWanted && !gb->jit) {
+		gbJitInit(gb);
+	}
+	if (gb->jitInterpret == recompilerWanted) {
+		gbJitSetInterpreter(gb, !recompilerWanted);
+	}
+}
+
 // Starts the game as the chosen model, or as its header asks for, in the console's machine.
 static bool start(enum LibretroGbModel model, char* error, size_t errorSize) {
+	// The recompiler goes first, while the console it compiled for is all there: gbLoad clears the
+	// console, the recompiler's pointer with it. applyRecompiler starts it again at the end.
+	if (s->gb) {
+		gbJitDeinit(s->gb);
+	}
 	s->chosen = model;
 	const unsigned char* const bytes = s->game.data;
 	size_t const size = s->game.size;
@@ -1001,6 +1020,7 @@ static bool start(enum LibretroGbModel model, char* error, size_t errorSize) {
 	memset(s->pixels, 0, sizeof(s->pixels));
 	memset(s->shown, 0, sizeof(s->shown));
 	gbBlankFrame(gb);
+	applyRecompiler(gb);
 	return true;
 }
 
@@ -1051,6 +1071,9 @@ bool libretroGbLoad(const void* rom, size_t size, const char* systemDirectory, e
 }
 
 void libretroGbUnload(void) {
+	if (s->gb) {
+		gbJitDeinit(s->gb);
+	}
 	if (s->cheatOn) {
 		gbCheatCartFree(&s->cheat);
 		s->cheatOn = false;
@@ -1239,6 +1262,15 @@ const int16_t* libretroGbMixSpeech(const int16_t* samples, size_t frames) {
 void libretroGbSetScreen(int which) {
 	screen = which;
 	setColors();
+}
+
+void libretroGbSetRecompiler(bool on) {
+	recompilerWanted = on;
+	for (int i = 0; i < MAX_PLAYERS; ++i) {
+		if (consoles[i].gb) {
+			applyRecompiler(consoles[i].gb);
+		}
+	}
 }
 
 void libretroGbSetLayersShown(unsigned mask) {
@@ -1956,6 +1988,43 @@ void libretroGbSetPlayers(int count, bool withAdapter) {
 			consoles[i].linked = false;
 		}
 	}
+}
+
+// An old 32-bit state's console part: everything as now, but the Game Boy's state ends 4 bytes
+// sooner, without stateEnd, which is 0.
+static size_t const NARROW_GAP = sizeof(((struct GB*) 0)->stateEnd);
+
+size_t libretroGbNarrowShortfall(void) {
+	return (players < 2 ? 1 : players) * NARROW_GAP;
+}
+
+static void widenOne(const unsigned char** from, unsigned char** to) {
+	size_t const head = sizeof(STATE_MARK) + gbStateSize() - NARROW_GAP, size = stateSizeOne();
+	memcpy(*to, *from, head);
+	memset(*to + head, 0, NARROW_GAP);
+	memcpy(*to + head + NARROW_GAP, *from + head, size - head - NARROW_GAP);
+	*from += size - NARROW_GAP;
+	*to += size;
+}
+
+void libretroGbWidenState(const void* narrow, void* data) {
+	const unsigned char* from = narrow;
+	unsigned char* to = data;
+	if (players < 2) {
+		widenOne(&from, &to);
+		return;
+	}
+	size_t const lead = players * sizeof(int32_t) + sizeof(adapter);
+	memcpy(to, from, lead);
+	from += lead;
+	to += lead;
+	struct Console* const selected = s;
+	for (int i = 0; i < players; ++i) {
+		s = &consoles[i];
+		widenOne(&from, &to);
+	}
+	s = selected;
+	memcpy(to, from, players * (sizeof(s->pixels) + sizeof(s->shown)));
 }
 
 // With the consoles of a link here, a state holds, in order:

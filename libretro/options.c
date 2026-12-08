@@ -575,7 +575,7 @@ bool showOptions(void) {
 		{ "arq_gba_bios", !gameBoy },
 		{ "arq_gba_cpu_clock", true },
 		{ "arq_gba_cpu_clock_boot", !optionIs(environment, "arq_gba_cpu_clock", "100") },
-		{ "arq_gba_cpu_core", !gameBoy },
+		{ "arq_gba_cpu_core", true },
 		{ "arq_gba_low_memory", !gameBoy },
 		{ "arq_gba_clock_source", clock },
 		{ "arq_gba_clock_speed", clock && gameTime },
