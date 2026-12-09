@@ -7,7 +7,7 @@ set(APP_ACCENT Blue)
 set(APP_JAVA_PACKAGE org.arq_gba.app)
 set(APP_JAVA_CLASS Arq_gba)
 # Its version, and how it's built: the CMake option that turns it on, and its target.
-set(APP_VERSION 2.2)
+set(APP_VERSION 2.3)
 set(APP_BUILD_OPTION ARQ_GBA_SDL)
 set(APP_BUILD_TARGET arq_gba-sdl)
 # For the desktop: what it is, and the files it opens.

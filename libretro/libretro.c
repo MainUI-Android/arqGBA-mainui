@@ -322,6 +322,7 @@ static bool contrastStick(void);
 static void readReplayPress(bool act);
 static bool switchStart(int port);
 static bool l3Free(void);
+static bool replayStick(unsigned button);
 static void stopFastForward(void);
 // The stick click that's the Action Replay's button, or REPLAY_BUTTON_OFF; and how many more frames
 // Open Action Replay Menu holds it.
@@ -508,7 +509,7 @@ unsigned retro_api_version(void) {
 void retro_get_system_info(struct retro_system_info* info) {
 	memset(info, 0, sizeof(*info));
 	info->library_name = "arqGBA";
-	info->library_version = "2.2";
+	info->library_version = "2.3";
 	info->valid_extensions = "gba|bin|gb|gbc|gb2|gba2|duck|md0|md1|md2|md20s|md25s";
 	info->need_fullpath = false;
 	info->block_extract = false;
@@ -829,6 +830,12 @@ static void showButtons(void) {
 	}
 	if (l3Free()) {
 		BUTTON(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3, l3Button == L3_FAST_FORWARD ? "Fast-Forward Toggle" : "Soft Reset (Hold)");
+	} else if (!replayStick(RETRO_DEVICE_ID_JOYPAD_L3) && (restartButtons == RESTART_STICKS || switchStick(RETRO_DEVICE_ID_JOYPAD_L3))) {
+		BUTTON(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3, "Restart / Switch Controller Combo");
+	}
+	if (!replayStick(RETRO_DEVICE_ID_JOYPAD_R3) && !(forGameBoy && contrastStick() && contrastClick()) &&
+	    (restartButtons == RESTART_STICKS || switchStick(RETRO_DEVICE_ID_JOYPAD_R3))) {
+		BUTTON(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3, "Restart / Switch Controller Combo");
 	}
 	// The left stick as the D-pad (Left Stick as D-Pad), unless it tilts this cartridge
 	bool const stickDpad = leftStickDpad && !stickTilts();
@@ -851,7 +858,9 @@ static void showButtons(void) {
 			BUTTON(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3, "Contrast Reset");
 		}
 	}
-	for (port = 1; port < (unsigned) playersHere; ++port) {
+	// Players 2-4, with player 1's names: whether their buttons play linked consoles or this one (Shared
+	// Controls), RetroArch's Controls menu remaps only what is named here, so they always are.
+	for (port = 1; port < MAX_PLAYERS; ++port) {
 		static const unsigned ids[12] = {
 			RETRO_DEVICE_ID_JOYPAD_LEFT, RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_DOWN, RETRO_DEVICE_ID_JOYPAD_RIGHT,
 			RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOYPAD_A, RETRO_DEVICE_ID_JOYPAD_SELECT, RETRO_DEVICE_ID_JOYPAD_START,
@@ -860,9 +869,15 @@ static void showButtons(void) {
 		for (int i = 0; i < 12; ++i) {
 			BUTTON(RETRO_DEVICE_JOYPAD, 0, ids[i], shown[i].description);
 		}
-		if (!forGameBoy) {
-			BUTTON(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L, "L");
-			BUTTON(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R, "R");
+		// A Game Boy has no L or R: theirs only take part in the Restart Combo and Pass Around's
+		// Switch Controller Combo, as the stick clicks do when those combos use them.
+		BUTTON(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L, forGameBoy ? "L (Combos)" : "L");
+		BUTTON(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R, forGameBoy ? "R (Combos)" : "R");
+		if (restartButtons == RESTART_STICKS || switchController == SWITCH_L3_R3 || switchController == SWITCH_START_L3) {
+			BUTTON(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3, "Restart / Switch Controller Combo");
+		}
+		if (restartButtons == RESTART_STICKS || switchController == SWITCH_L3_R3 || switchController == SWITCH_START_R3) {
+			BUTTON(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3, "Restart / Switch Controller Combo");
 		}
 		if (leftStickDpad) {
 			BUTTON(RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X, "D-Pad Left / D-Pad Right");
