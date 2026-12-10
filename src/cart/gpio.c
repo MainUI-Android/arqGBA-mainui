@@ -10,9 +10,10 @@
 #include <time.h>
 
 // Cartridge GPIO pins at 0x080000C4 and the devices behind them, as mGBA has them: the real-time
-// clock, Boktai's light sensor, WarioWare: Twisted!'s gyro and the rumble motor. The pin registers
-// read back through the ROM, so their state is written into the ROM buffer. The tilt sensor of
-// Yoshi Topsy-Turvy and Korokoro Puzzle sits in the save memory's addresses instead.
+// clock, the light sensor of a 2003 action role-playing game, the gyro of a 2004 minigame
+// collection and the rumble motor. The pin registers read back through the ROM, so their state is
+// written into the ROM buffer. The tilt sensor of a 2004 platformer and a 2002 puzzle game sits in
+// the save memory's addresses instead.
 
 enum {
 	GPIO_REG_DATA = 0xC4,
@@ -221,8 +222,9 @@ static void rumbleReadPins(struct GBA* gba) {
 	gba->gpio.rumble = !!(gba->gpio.pinState & 8);
 }
 
-// Boktai's sensor: pin 1 resets a counter that pin 0 clocks, and pin 3 reads high once the count
-// reaches the light's reading, so brighter light answers sooner. Pin 2 selects another chip.
+// The light sensor (the 2003 action role-playing game's): pin 1 resets a counter that pin 0 clocks,
+// and pin 3 reads high once the count reaches the light's reading, so brighter light answers
+// sooner. Pin 2 selects another chip.
 static void lightReadPins(struct GBA* gba) {
 	struct Gpio* hw = &gba->gpio;
 	if (hw->pinState & 4) {
@@ -328,7 +330,8 @@ void gpioReset(struct GBA* gba) {
 	hw->direction = 0;
 }
 
-// Pokémon ROM hacks get the VBA-compatible pin behavior, as in mGBA.
+// ROM hacks of three monster-collecting role-playing games (overridesApply) get the VBA-compatible
+// pin behavior, as in mGBA.
 void gpioWrite(struct GBA* gba, uint32_t address, uint16_t value) {
 	struct Gpio* hw = &gba->gpio;
 	bool vbaCompat = hw->devices & 0x10000;

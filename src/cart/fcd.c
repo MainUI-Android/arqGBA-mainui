@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  * Licensed under the GNU General Public License, version 2 or (at your option) any later version: see LICENSE. */
 #include "gba.h"
+#include "crc32.h"
 #include "cpu/jit.h"
 
 #include <stdlib.h>
@@ -399,13 +400,14 @@ void fcdReset(struct GBA* gba) {
 	jitRomChanged(gba);
 }
 
-// The Xploder Advance (Europe) dump lacks a byte, X-Men's number of codes, where its code list ends
-// (a dump of the chip as the program left it, a byte short): the program hangs reading the list.
-// The byte goes back in, and the chip's last byte, which the program rewrites, goes.
+// The Xploder Advance (Europe) dump lacks a byte, a 2001 superhero brawler's number of codes, where
+// its code list ends (a dump of the chip as the program left it, a byte short): the program hangs
+// reading the list. The byte goes back in, and the chip's last byte, which the program rewrites,
+// goes. The game's entry is found by its name as the list has it: the CRC-32 of its NAME bytes, its
+// NUL included.
 static void repairDump(uint8_t* flash, uint32_t size) {
-	static const char name[] = "X-Men: ROA";
-	enum { AT = 0xF9C2, CODES = 6 };
-	if (size == 0x20000 && !memcmp(&flash[AT], name, sizeof(name))) {
+	enum { AT = 0xF9C2, NAME = 11, CODES = 6 };
+	if (size == 0x20000 && arqCrc32(&flash[AT], NAME) == 0xE8860085) {
 		memmove(&flash[AT + 1], &flash[AT], size - AT - 1);
 		flash[AT] = CODES;
 	}

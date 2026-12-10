@@ -355,7 +355,7 @@ void psgRun(struct GBA* gba, int32_t timestamp, int channels) {
 			// and it comes round to the same value every 127 steps (7 bits) or 32767 (15): whole
 			// rounds are counted without being stepped, but for one, which also fills the bits
 			// above the 7 with the last outputs. A noise channel left on at no volume was stepped
-			// through 27 s of them at once when Mario Kart: Super Circuit next wrote to it: 20 to
+			// through 27 s of them at once when a 2001 kart racer next wrote to it: 20 to
 			// 40 ms on a New 3DS, an emptied sound queue each time (2026-11-12).
 			if (!ch4->envelope.currentVolume) {
 				int32_t const round = ch4->power ? 127 : 32767;

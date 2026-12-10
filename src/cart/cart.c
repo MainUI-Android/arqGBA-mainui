@@ -84,7 +84,7 @@ void cartMatrixWrite16(struct GBA* gba, uint32_t reg, uint16_t value) {
 
 enum {
 	VFAME_STANDARD = 1,
-	VFAME_GEORGE,
+	VFAME_BY_TITLE,
 	VFAME_ALTERNATE,
 };
 
@@ -136,16 +136,17 @@ static int vfameDetect(const uint8_t* rom, size_t size) {
 		return 0;
 	}
 	int type = 0;
-	// The Lord of the Rings game uses another engine and has no such routine, so it's found by its
-	// title.
-	if (!memcmp(INIT_SEQUENCE, &rom[0x15C], sizeof(INIT_SEQUENCE)) || !memcmp("\0LORD\0WORD\0\0AKIJ", &rom[0xA0], 16)) {
+	// One of them, a fantasy game, uses another engine and has no such routine, so it's found by its
+	// title and game code: the CRC-32 of the header's 16 bytes at 0xA0.
+	if (!memcmp(INIT_SEQUENCE, &rom[0x15C], sizeof(INIT_SEQUENCE)) || arqCrc32(&rom[0xA0], 16) == 0x3B5A21F3) {
 		type = VFAME_STANDARD;
 	}
-	// Two cartridges whose chips scramble differently.
-	if (!memcmp("George Sango", &rom[0xA0], 12)) {
-		type = VFAME_GEORGE;
+	// Two cartridges whose chips scramble differently. One is found by its title, the CRC-32 of the
+	// header's 12 bytes at 0xA0.
+	if (arqCrc32(&rom[0xA0], 12) == 0xADC99BEC) {
+		type = VFAME_BY_TITLE;
 	} else if (type && arqCrc32(rom, size) == 0x793A328F) {
-		// Digimon Sapphire in Chinese, whose header is the English one's.
+		// A monster-raising role-playing game in Chinese, whose header is its English release's.
 		type = VFAME_ALTERNATE;
 	}
 	return type;

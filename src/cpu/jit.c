@@ -193,9 +193,10 @@ static uint8_t* codeMapFor(struct GBA* gba, int kind) {
 enum {
 	PATCH_THRESHOLD = 2,
 	SPLIT_THRESHOLD = 2,
-	// Shape changes up to this many frames apart still count together. Payback's texture mapper
-	// switches loads to moves and back every few seconds while a surface is on screen; counted per
-	// 60 frames, each change threw away every block over the word, some twenty a frame.
+	// Shape changes up to this many frames apart still count together. A 2004 3D open-world action
+	// game's texture mapper switches loads to moves and back every few seconds while a surface is on
+	// screen; counted per 60 frames, each change threw away every block over the word, some twenty a
+	// frame.
 	REWRITE_FRAMES = 1200,
 	// How many forms a rewritten word can go through before it is compiled as it stands.
 	FORM_DROP_LIMIT = 8,
@@ -824,9 +825,9 @@ static void evictSlot(struct Jit* jit, int victim) {
 }
 
 // The code memory is full: the slot whose blocks still in use take the fewest bytes is emptied, as
-// a game that keeps compiling (Payback rewrites code in its RAM all the time) leaves most of the
-// code memory to blocks thrown away since. Neither the slot being filled nor that of a block whose
-// careful copy is being compiled can go.
+// a game that keeps compiling (a 2004 3D open-world action game rewrites code in its RAM all the
+// time) leaves most of the code memory to blocks thrown away since. Neither the slot being filled
+// nor that of a block whose careful copy is being compiled can go.
 uint8_t* jitReclaimSlot(struct Jit* jit) {
 	int const used = (int) ((size_t) (jit->freshNext - jit->codeStart) / JIT_SLOT);
 	// ARQ_GBA_NO_RECLAIM: a full code memory is flushed as before, to compare
@@ -1464,7 +1465,7 @@ static void idleSpan(struct Jit* jit, const struct Block* block, const struct In
 static struct Block* compileBlockTimed(struct GBA* gba, uint32_t pc, bool thumb, const struct Block* parent);
 
 enum {
-	// The most blocks a warm list holds. Mario Kart compiled about 20,000 in a long session.
+	// The most blocks a warm list holds. A 2001 kart racer compiled about 20,000 in a long session.
 	WARM_MOST = 1 << 16,
 };
 
@@ -1477,8 +1478,8 @@ uint64_t jitCompileTicks;
 static struct Block* compileBlock(struct GBA* gba, uint32_t pc, bool thumb, const struct Block* parent) {
 #if defined(__3DS__)
 	// Blocks take heap as well as code memory (about as much again): when the heap runs low the
-	// caller flushes, as when the code memory is full. Mario Kart ran the heap out with room left
-	// for code, and crashed (2026-11-09).
+	// caller flushes, as when the code memory is full. A 2001 kart racer ran the heap out with room
+	// left for code, and crashed (2026-11-09).
 	if (jitHostMemoryLow()) {
 		return NULL;
 	}
@@ -1679,7 +1680,7 @@ enum {
 	// The same once the frame has used up its time for compiling. Stepping through a block a few
 	// times costs what compiling it does (about 100 us on the New 3DS), and at ten times a second
 	// that put off 4,400 block starts had 49,000 instructions stepped and dropped to 56.7 fps where
-	// the compiling itself was 1.1 ms a frame (Mario Kart, 2026-11-09).
+	// the compiling itself was 1.1 ms a frame (a 2001 kart racer, 2026-11-09).
 	COMPILE_AFTER_BUSY = 4,
 };
 
@@ -1721,10 +1722,9 @@ static struct Block* getBlock(struct GBA* gba, uint32_t pc, bool thumb) {
 	}
 	// Code met for the first times is stepped through, and compiled when it comes round again: much
 	// of what a game runs as it loads a race or a screen runs once, and compiling costs as much as
-	// stepping through a block a hundred times (Mario Kart compiled 1700 blocks in the second a race
-	// started, dropping to 55 fps; stepping the first two times halved that, 2026-11-09). The exact CPU
-	// then steps to the end of the block
-	// without looking each instruction up.
+	// stepping through a block a hundred times (a 2001 kart racer compiled 1700 blocks in the second a
+	// race started, dropping to 55 fps; stepping the first two times halved that, 2026-11-09). The
+	// exact CPU then steps to the end of the block without looking each instruction up.
 	uint8_t* seen = &jit->seenCount[lookupHash(key)];
 	if (*seen < compileAfter() && !gba->traceFile) {
 #if defined(__3DS__)
@@ -1748,12 +1748,12 @@ static struct Block* getBlock(struct GBA* gba, uint32_t pc, bool thumb) {
 
 enum {
 	// Events that fall inside a block, within CAREFUL_FRAMES frames, before it gets a careful copy.
-	// Counted from the start, a race in Mario Kart gave 1660 blocks one, 5 of its 11 MiB of code:
-	// the code memory ran out in each race (2026-11-16).
+	// Counted from the start, a race in a 2001 kart racer gave 1660 blocks one, 5 of its 11 MiB of
+	// code: the code memory ran out in each race (2026-11-16).
 	CAREFUL_AFTER = 8,
 	CAREFUL_FRAMES = 60,
 	// At most this share of the code memory goes to careful copies between flushes; past it, the
-	// exact CPU steps to the event. Yoshi's Island's took half of a 3DS's 9 MiB within 20-30 s,
+	// exact CPU steps to the event. A 2002 platformer's took half of a 3DS's 9 MiB within 20-30 s,
 	// filling it (each flush a 100-170 ms frame, 2026-11-16).
 	CAREFUL_SHARE = 3,
 };
@@ -2534,7 +2534,7 @@ void jitRunLoop(struct GBA* gba) {
 		void* entry = resumeHere && resumeKey == key ? resumeHere : cached->key == key ? cached->entry : NULL;
 		// Back from an interrupt or an event at whatever instruction it came in: compiled code
 		// that covers it carries on to its end on the exact CPU, rather than a block compiled from
-		// there. Those blocks are compiled from wherever events fall (Mario Kart: thousands in a
+		// there. Those blocks are compiled from wherever events fall (a 2001 kart racer: thousands in a
 		// race, filling the code memory every few minutes, each of them first compiled in a 50-150
 		// ms frame on a 3DS).
 		bool const mid = jit->midResume || pc == jit->irqReturn;
@@ -2646,7 +2646,7 @@ void jitRunLoop(struct GBA* gba) {
 				struct Block* twin = NULL;
 				// A careful copy is about three times its block's size, mostly the exact CPU's way
 				// back in at each check: one for every block an event ever fell in took two thirds of
-				// Mario Kart's code memory, and the recompiler threw everything away when that ran out
+				// a 2001 kart racer's code memory, and the recompiler threw everything away when that ran out
 				// (2026-11-09). Until an event has fallen in a block a few times, the exact CPU steps
 				// to the event instead, as when there's no room for one.
 				// Nor is one compiled in a frame that has used up its time for compiling, or once careful

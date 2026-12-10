@@ -6,8 +6,9 @@
 
 #include <string.h>
 
-// The Game Boy Advance Wireless Adapter, as Nintendo's wireless library (pokeemerald's librfu)
-// drives it, with the commands and replies documented by gba-link-connection (afska) and gpSP.
+// The Game Boy Advance Wireless Adapter, as Nintendo's wireless library (librfu, in pret's
+// decompilation of a 2004 monster-collecting role-playing game) drives it, with the commands and
+// replies documented by gba-link-connection (afska) and gpSP.
 //
 // The serial side: 32-bit transfers in normal mode. The game is clock master; the adapter's word for
 // a transfer is ready before it starts, so it answers each word one transfer later. A command is

@@ -19,8 +19,8 @@ struct ListedGame {
 
 // Lists the games in the folder the loaded game came from, the likeliest partners first:
 // - other releases of the same game;
-// - games sharing words with its name (Red with Blue and Yellow), not counting words such as "the"
-//   and "of";
+// - games sharing words with its name (one of a paired release's editions with the others), not
+//   counting words such as "the" and "of";
 // - the rest, by name.
 // A Game Boy game's list takes in both the gb and gbc folders beside each other. The loaded game
 // itself is left out. Returns how many, at most max; free with gamesFree. kind: what to list.

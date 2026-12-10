@@ -281,10 +281,10 @@ static void do_line_feed(void) {
     // The intent here is to avoid popping the printer window on
     // startup when it's not being used.
     //
-    // System ROM SPA: 1x startup, 3x before printing
-    // System ROM GER: 1x startup, 0x before printing
-    // Bilder Lexikon: 1x startup, 1x before printing
-    // Data Bank:      1x startup, 0x before printing
+    // System ROM SPA:              1x startup, 3x before printing
+    // System ROM GER:              1x startup, 0x before printing
+    // A German learning cartridge: 1x startup, 1x before printing
+    // Another laptop program:      1x startup, 0x before printing
     if (printer.init_cmd_count < INIT_COUNT_THRESHOLD_SHOW_PREVIEW) {
         printer.init_cmd_count++;
         MD_printer_open_preview();

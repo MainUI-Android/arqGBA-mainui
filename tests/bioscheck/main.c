@@ -567,7 +567,8 @@ static void __attribute__((noinline)) callTests(void) {
 // RegisterRamReset, except EWRAM, which holds the results: then the memories and the I/O registers
 // it may have cleared. It clears IWRAM up to 0x03007E00, so it runs with a shallow stack.
 static void __attribute__((noinline)) resetTests(void) {
-	// IWRAM cleared with the stack just above it, as Tringo does: the BIOS has 0x2C bytes for itself.
+	// IWRAM cleared with the stack just above it, as a 2006 puzzle game does: the BIOS has 0x2C bytes
+	// for itself.
 	{
 		struct Record* rec = (struct Record*) (RESULTS + COUNT * sizeof(struct Record));
 		rec->id = 0x01;

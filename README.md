@@ -587,9 +587,9 @@ the same. Every player needs the same Clock options.
 ### Game Boy Advance cartridge hardware
 
 arqGBA has the Matrix mapper of the 64 MiB Game Boy Advance Video cartridges, the bank register of
-multi-game cartridges, Vast Fame's protection, and the mirrored ROM of the Classic NES Series. It
-also has, as mGBA does, the light sensor, gyro, tilt sensor and rumble motor some cartridges carry.
-A stick moves them the way mGBA's SDL frontend scales a stick.
+multi-game cartridges, Vast Fame's protection, and the mirrored ROM of Nintendo's NES re-release
+cartridges. It also has, as mGBA does, the light sensor, gyro, tilt sensor and rumble motor some
+cartridges carry. A stick moves them the way mGBA's SDL frontend scales a stick.
 
 The e-Reader reads cards as mGBA's does: a card's dot code is drawn as the strip would show it, and
 the e-Reader's own program decodes it. Cards are added through RetroArch's Disc Control (Load New
@@ -628,8 +628,9 @@ Download Cheat Database Again, in Extras > Cheats or Game > Cheats > RetroArch C
 libretro's server can't be reached, it takes just the game's files from libretro-database on GitHub.
 The Game Genie's codes use that copy once it's there. RetroArch names its Game Boy Advance files by title
 and regions, but their codes are for one build of the game, which their master code names (its ID, a
-checksum of the game's first 64 KiB): "Advance Wars (USA, Europe)" is for USA Rev 1. So of the files
-for the game on top, the import takes those for its build when there are any; otherwise it takes the
+checksum of the game's first 64 KiB): a 2001 turn-based strategy game's file, named for USA and
+Europe, is for USA Rev 1. So of the files for the game on top, the import takes those for its build
+when there are any; otherwise it takes the
 others and notes they were written for another version, as Cheats for the Game on Top in
 the standalone app does. Codes usually carry over between versions that keep the same memory, as
 RetroArch's own cheats do (neither it nor arqGBA's cheat engine checks the build); one that does
@@ -806,8 +807,8 @@ Cartridge (Game on Top)" subsystem. Each game in their lists is known by a check
 A switches them on (on the game's name, all of them), and Start starts the game with them. They have no button, switch or in-game menu. Their
 codes are for the USA and European releases they list; the Xploder Advance holds 26 games (21 on
 the Alt dump), the CodeBreaker 45. GameTech's X-Terminator Advance (Japan) is the Xploder Advance in
-Japanese and runs the same way, its 31 games Japanese releases (its Akumajou Dracula - Circle of the
-Moon code, Ex-Potions to 99, tested); its title screen takes no button for its first 13 seconds or so.
+Japanese and runs the same way, its 31 games Japanese releases (its code for a 2001 gothic action
+game's healing items, tested); its title screen takes no button for its first 13 seconds or so.
 
 As their programs use the cartridge: its flash chip (the Xploder's 128 KiB, the CodeBreaker's
 64 KiB) shows in one 4 MiB page of the cartridge space and the game everywhere else; two registers
@@ -818,9 +819,9 @@ game arrives there and runs the hook, which calls the code engine in the flash c
 the trigger, showing the game's code again. Only those 32 bytes (and the engine) run on the exact
 CPU, which tells the cartridge when it reaches the trigger; the rest of the game stays compiled, so
 codes cost next to nothing. Their flash chip is kept in their save file, and states keep the rest.
-The Xploder Advance (Europe) dump is a byte short, X-Men's number of codes, where its code list
-ends, and hangs at start-up; arqGBA puts the byte back as it loads (the Alt dump is whole). Their
-link to a PC, and copying the program to another cartridge on top, aren't emulated.
+The Xploder Advance (Europe) dump is a byte short, a 2001 superhero brawler's number of codes, where
+its code list ends, and hangs at start-up; arqGBA puts the byte back as it loads (the Alt dump is
+whole). Their link to a PC, and copying the program to another cartridge on top, aren't emulated.
 
 Import Cheats from RetroArch adds the CodeBreaker cheats RetroArch's cheat database has for the game
 on top to a game the cartridge already has a master code for (its codes can't run without one), the
@@ -871,8 +872,8 @@ bbbbbr's megaduck-info documents the hardware:
   The handheld cartridges have no RAM, so they have no save file.
 
 The 23 retail Mega Duck games and 15 made since that it was tested with run, including the ones
-SameDuck draws wrongly: Canyon Racer, Commin 5 in 1, Duck Adventures' levels, Vex's counter and the
-status bars of Ant Soldiers, Beast Fighter and Worm Visitor.
+SameDuck draws wrongly: a racing game, a five-in-one cartridge, a platformer's levels, another
+game's counter and the status bars of three more.
 
 The laptops (CEFA Toys Super QuiQue, Hartung Super Junior) are there too, with the Mega Duck Laptop
 option: their keyboard (the frontend's keyboard, Ctrl with F1 to F10 and the top row for the piano
@@ -942,8 +943,8 @@ arqGBA's in Core > System lets everyone join. RetroArch doesn't check, so set th
 ROM on every device, or use arqGBA's, which every device has.
 
 The Game Boy Advance Wireless Adapter (GBA Link Port) works with Together and Separate, for games
-that use Nintendo's wireless library, including their Union Room trades. The Game Boy Four Player
-Adapter works with Together, and three or four Game Boys always use it.
+that use Nintendo's wireless library, including the trades in their wireless lobby. The Game Boy
+Four Player Adapter works with Together, and three or four Game Boys always use it.
 
 ### Backups
 
@@ -1145,7 +1146,8 @@ Read for how the hardware behaves, without code taken:
 - **hhugboy** (taizou): how unlicensed Game Boy cartridges are detected and banked.
 - **gambatte-libretro**: its `.rtc` layout, which arqGBA's clock files share, its turbo buttons and
   their period, and its Grayscale palette.
-- **pret/pokecrystal** and **pret/pokegold**: how the games they decompile check the clock.
+- **pret**'s decompilations of two monster-collecting role-playing games (1999 and 2000): how
+  those games check the clock.
 - **gpSP**: fast-forward on a held button.
 - **megaduck-info** (bbbbbr and others, CC0), **SameDuck** (LIJI32), **GBDK-2020** and the **MiSTer**
   Game Boy core: the Mega Duck's registers, cartridges and laptop protocol.

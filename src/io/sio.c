@@ -48,7 +48,7 @@ static bool linked(const struct Sio* sio) {
 // In multiplayer mode SIOCNT shows the cable when a link is attached: SI low on the parent, and SD
 // high while every console on it is in multiplayer mode. This console's number shows from its first
 // transfer on. RCNT's low bits show the same lines, and SC, which is high but while the parent
-// clocks a transfer; Mario Bros. waits for it before starting one.
+// clocks a transfer; a platformer's bundled arcade remake waits for it before starting one.
 static void multiStatus(struct GBA* gba) {
 	struct Sio* sio = &gba->sio;
 	if (sio->mode != SIO_MULTI) {

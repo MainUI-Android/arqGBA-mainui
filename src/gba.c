@@ -307,7 +307,7 @@ bool gbaLoadRom(struct GBA* gba, const void* data, size_t size) {
 #if defined(__3DS__)
 	// A frontend short on memory can hand over a zeroed SIZE_ROM buffer holding the game (gbaOfferRom),
 	// which is taken as it is instead of copied.
-	// Not one a Classic NES Series game is mirrored through (below), unless it's the whole space.
+	// Not one an NES re-release cartridge is mirrored through (below), unless it's the whole space.
 	bool const mirrored = size >= 0xB0 && ((const uint8_t*) data)[0xAC] == 'F' && !(size & (size - 1));
 	if (data == offeredRom && size && (!mirrored || gbaRomBufferSize(size) >= SIZE_ROM)) {
 		gba->rom = offeredRom;
@@ -321,8 +321,8 @@ bool gbaLoadRom(struct GBA* gba, const void* data, size_t size) {
 		}
 		memcpy(gba->rom, data, size);
 	}
-	// A Classic NES Series cartridge repeats its 1 MiB all through the cartridge space; the games
-	// read it there, and drop button presses without it.
+	// A cartridge of Nintendo's NES re-releases repeats its 1 MiB all through the cartridge space; the
+	// games read it there, and drop button presses without it.
 	if (size >= 0xB0 && gba->rom[0xAC] == 'F' && !(size & (size - 1))) {
 		for (size_t at = size; at < SIZE_ROM; at += size) {
 			memcpy(&gba->rom[at], gba->rom, size);
@@ -380,7 +380,7 @@ bool gbaMapRom(struct GBA* gba, const char* path) {
 		size = info.st_size;
 		rom = mmap(NULL, SIZE_ROM, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	}
-	// A Classic NES Series cartridge's repeats are the file mapped again.
+	// An NES re-release cartridge's repeats are the file mapped again.
 	size_t mapped = 0;
 	while (rom != MAP_FAILED && mapped < SIZE_ROM && (!mapped || (rom[0xAC] == 'F' && !(size & (size - 1))))) {
 		if (mmap(rom + mapped, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED, file, 0) == MAP_FAILED) {

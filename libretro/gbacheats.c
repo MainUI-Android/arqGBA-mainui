@@ -475,7 +475,7 @@ int fcdClear(uint8_t* flash, size_t size, bool keepMasters) {
 	return 0;
 }
 
-// A check of the cipher against the CodeBreaker's own (Castlevania: Circle of the Moon, seed
+// A check of the cipher against the CodeBreaker's own (a 2001 gothic action game's seed
 // 90173540 1263: 3202566A 0001 is typed C8AD366D 81F1).
 bool fcdCipherWorks(void) {
 	struct Key k;
@@ -802,7 +802,7 @@ bool arGbaCipherWorks(void) {
 	uint32_t e1 = op1;
 	uint32_t e2 = op2;
 	teaDecrypt(&op1, &op2);
-	// Army Men Advance's "Enemy has bad aim", as the Action Replay GBX keeps it
+	// A 2001 top-down shooter's code that spoils the enemy's aim, as the Action Replay GBX keeps it
 	return e1 == 0xF8E643BF && e2 == 0x724A7B8B && op1 == 0x03004538 && op2 == 0x000000FF;
 }
 

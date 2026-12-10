@@ -97,7 +97,7 @@ static int words(const char* name, char out[MAX_WORDS][WORD_SIZE]) {
 
 // Words that say nothing about which game it is, so sharing them doesn't make two games partners:
 // articles and joining words, in the languages of the releases. ("Version" stays: it marks the
-// paired releases, as Pokemon's.)
+// paired releases, as a monster-collecting role-playing series' are.)
 static bool filler(const char* word) {
 	static const char* const fillers[] = {
 		"a", "an", "and", "of", "the", "de", "del", "des", "du", "la", "le", "les", "el", "los", "et", "y", "der", "die",

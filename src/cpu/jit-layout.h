@@ -17,8 +17,8 @@
 enum {
 	STRETCH = 1 << 20,
 	// The first stretch's part for bodies; later ones are split as the game's blocks have been so
-	// far (Mario Kart's take about 160 bytes of body to 900 of cold code, and a fixed split of 352 to
-	// 640 KiB left 70% of the code memory unused, 2026-11-09).
+	// far (a 2001 kart racer's take about 160 bytes of body to 900 of cold code, and a fixed split of
+	// 352 to 640 KiB left 70% of the code memory unused, 2026-11-09).
 	HOT_PART = 352 << 10,
 	HOT_PART_MIN = 64 << 10,
 	HOT_PART_MAX = STRETCH - (128 << 10),
@@ -35,7 +35,8 @@ _Static_assert((int) STRETCH == (int) JIT_SLOT, "a stretch is a slot");
 enum {
 	// When one part of a stretch is full and the other has at least this much room, that room is
 	// laid out as a smaller stretch of its own rather than left: a fixed split wasted about 40% of
-	// the code memory in Yoshi's Island, whose careful copies (cold code) come in bursts (2026-11-16).
+	// the code memory in a 2002 platformer, whose careful copies (cold code) come in bursts
+	// (2026-11-16).
 	CARVE_MIN = 128 << 10,
 };
 

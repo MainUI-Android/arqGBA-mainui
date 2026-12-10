@@ -73,8 +73,8 @@ static bool cascades(struct GBA* gba, int id) {
 // Whether a timer's interrupt requests change nothing: IE leaves it out, and IF already shows it, as
 // the controller and the register have it, so another request sets nothing. Its overflows can then be
 // quiet as if it asked for none, until IE or IF is written (gbaWriteIe and gbaWriteIf replan them).
-// Crash Nitro Kart's two sound timers ask on every overflow with IE leaving them out: each overflow,
-// 340 a frame, was an event (2026-11-19).
+// A 2003 kart racer's two sound timers ask on every overflow with IE leaving them out: each
+// overflow, 340 a frame, was an event (2026-11-19).
 bool timerIrqSettled(struct GBA* gba, int id) {
 	uint16_t const bit = 1 << (IRQ_TIMER0 + id);
 	return !(gba->irq.ie & bit) && (gba->irq.iflags & bit) && (gba->io[IO(REG_IF)] & bit);

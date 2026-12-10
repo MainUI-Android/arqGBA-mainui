@@ -124,7 +124,9 @@ static const struct Override overrides[] = {
 	{ "TCHK", SAVEDATA_EEPROM, HW_NONE },
 };
 
-static const uint32_t pokemonTable[] = {
+// The CRC-32s of the official releases of the three monster-collecting role-playing games (2002 to
+// 2004) that overridesApply finds by their header: any other image with that header is a ROM hack.
+static const uint32_t hackBaseReleases[] = {
 	0x4881F3F8, 0x8C4D3108, 0x1F1C08FB, 0x34C9DF89, 0xA3FDCCB1, 0xA0AEC80A,
 	0x1A81EEDF, 0x3B2056E9, 0x5DC668F6, 0x73A72167, 0x84EE4776, 0x9F08064E, 0xBB640DF7, 0xDD88761C,
 	0x61641576, 0xAEAC73E6, 0xF0815EE7,
@@ -211,12 +213,14 @@ int overridesApply(struct GBA* gba) {
 		savedataForceType(gba, SAVEDATA_SRAM);
 		return HW_NONE;
 	}
-	bool isPokemon = !strncmp("pokemon red version", &rom[0x108], 20) || !strncmp("pokemon emerald version", &rom[0x108], 24) || !strncmp("AXVE", &rom[0xAC], 4);
-	if (isPokemon) {
+	// The three games these ROM hacks are built on: two found by the name at 0x108 (the CRC-32 of its
+	// 20 or 24 bytes, its NUL included, as strncmp compared them), the third by its game code.
+	bool isHackBase = arqCrc32(&rom[0x108], 20) == 0xA12BA882 || arqCrc32(&rom[0x108], 24) == 0x11A44A22 || !strncmp("AXVE", &rom[0xAC], 4);
+	if (isHackBase) {
 		uint32_t crc = arqCrc32(gba->rom, gba->romSize);
 		bool known = false;
-		for (size_t i = 0; i < sizeof(pokemonTable) / sizeof(*pokemonTable); ++i) {
-			known = known || crc == pokemonTable[i];
+		for (size_t i = 0; i < sizeof(hackBaseReleases) / sizeof(*hackBaseReleases); ++i) {
+			known = known || crc == hackBaseReleases[i];
 		}
 		if (!known) {
 			// ROM hacks of these get Flash 1M, the clock, and VBA's pin behavior (bit 16).
@@ -235,7 +239,7 @@ int overridesApply(struct GBA* gba) {
 		}
 	}
 	if (rom[0xAC] == 'F') {
-		// Classic NES Series.
+		// Nintendo's NES re-release cartridges.
 		savedataForceType(gba, eepromOrSram(gba, SAVEDATA_EEPROM));
 	} else {
 		detectSaveLibrary(gba);

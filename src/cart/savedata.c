@@ -374,14 +374,14 @@ uint16_t savedataReadEeprom(struct GBA* gba) {
 	return 0;
 }
 
-// Fast Flash Saves. Nintendo's Flash library, as Pokemon Ruby, Sapphire, FireRed, LeafGreen and
-// Emerald carry it, starts a timer before each byte it programs and stops it after: a timeout for a
-// chip that never answers, which this one always does. That is nine writes to the timer and
-// interrupt registers a byte, 57 thousand bytes a save, and each one an event compiled code has to
-// stop for: on a New 3DS a save ran at 41 frames a second for four seconds. With the option on, the
-// two routines return at once. The bytes saved are the same; the game's timing while it saves is
-// not, which is why this is an option and off unless a frontend turns it on. The routines are found
-// by their code and left alone unless each is in the game exactly once.
+// Fast Flash Saves. Nintendo's Flash library, as five releases of a monster-collecting role-playing
+// series (2002 to 2004) carry it, starts a timer before each byte it programs and stops it after: a
+// timeout for a chip that never answers, which this one always does. That is nine writes to the
+// timer and interrupt registers a byte, 57 thousand bytes a save, and each one an event compiled
+// code has to stop for: on a New 3DS a save ran at 41 frames a second for four seconds. With the
+// option on, the two routines return at once. The bytes saved are the same; the game's timing while
+// it saves is not, which is why this is an option and off unless a frontend turns it on. The
+// routines are found by their code and left alone unless each is in the game exactly once.
 static const uint8_t flashTimerStart[] = {
 	0x70, 0xB5, 0x56, 0x46, 0x4D, 0x46, 0x44, 0x46, 0x70, 0xB4, 0x00, 0x06, 0x00, 0x0E, 0x1D, 0x49,
 	0x42, 0x00, 0x12, 0x18, 0x52, 0x00, 0x08, 0x68, 0x12, 0x18, 0x1B, 0x49, 0x1B, 0x48, 0x81, 0x46,

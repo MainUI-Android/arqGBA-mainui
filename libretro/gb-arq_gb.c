@@ -1874,6 +1874,17 @@ static bool saveOne(void* data, size_t size) {
 	return true;
 }
 
+// The laptop's slot cartridge put in place of the system ROM, or the system ROM back, as the laptop
+// does it (laptopSlot, libretroGbReset).
+static void slotSwap(bool in) {
+	if (in) {
+		gbSwapMegaDuckRom(s->gb, laptopCartridge.data, laptopCartridge.size, (enum GBDuckKind) laptopCartridgeKind);
+	} else {
+		gbSwapMegaDuckRom(s->gb, s->rom.data, s->rom.size, (enum GBDuckKind) megaDuckKind);
+	}
+	laptopSlotIn = in;
+}
+
 // On the device's time, a loaded state leaves the clock as it was, as the Advance's does, except
 // before the first frame, where the state's clock wins over the .rtc file.
 static bool loadOne(const void* data, size_t size) {
@@ -1892,15 +1903,28 @@ static bool loadOne(const void* data, size_t size) {
 	if (keepClock) {
 		gbRtcGet(s->gb, clock);
 	}
-	// The ROM the state ran (the system's or the slot cartridge's) goes in first, for the state's banks.
+	// The ROM the state ran (the system's or the slot cartridge's) goes in first, for the state's banks,
+	// swapped in as the laptop swaps it: gbLoadState takes a state only for the cartridge in, by what
+	// the swap sets. Should it refuse the state all the same, the slot and the console go back as they
+	// were.
 	bool const slot = at[gbStateSize() + sizeof(s->capacitor) + sizeof(s->heardCapacitor) + 1] & 1;
-	if (duckLaptopConnected() && laptopCartridge.size) {
-		s->gb->rom = slot ? laptopCartridge.data : s->rom.data;
-		s->gb->romSize = slot ? laptopCartridge.size : s->rom.size;
-		laptopSlotIn = slot;
+	unsigned char* before = NULL;
+	if (duckLaptopConnected() && laptopCartridge.size && slot != laptopSlotIn) {
+		before = malloc(gbStateSize());
+		if (!before) {
+			return false;
+		}
+		gbSaveState(s->gb, before);
+		slotSwap(slot);
 	}
 	enum GBModel const was = (enum GBModel) s->gb->model;
-	if (!gbLoadState(s->gb, at, gbStateSize())) {
+	bool const loaded = gbLoadState(s->gb, at, gbStateSize());
+	if (!loaded && before) {
+		slotSwap(!slot);
+		gbLoadState(s->gb, before, gbStateSize());
+	}
+	free(before);
+	if (!loaded) {
 		return false;
 	}
 	at += gbStateSize();
@@ -1975,8 +1999,8 @@ void libretroGbSetPrinter(bool on, PrinterOutput output) {
 }
 
 // Real consoles are never in step, and games rely on it: when two try to lead the link at the same
-// moment, Pokemon's handshake never settles. So each console runs a part of a frame behind the one
-// before.
+// moment, a monster-collecting role-playing game's handshake never settles. So each console runs a
+// part of a frame behind the one before.
 void libretroGbSetPlayers(int count, bool withAdapter) {
 	players = count;
 	adapterOn = count > 1 && withAdapter;

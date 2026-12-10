@@ -182,11 +182,11 @@ static bool spin(struct RenderThread* t, const struct Worker* worker, uint64_t t
 }
 
 // Shared lines. With two workers, the emulation thread used to wait at each frame's end for both to
-// have drawn their lines: in Mario Kart's races 2 to 6 ms of every frame, and 20 to 30 ms whenever
-// the system took a worker's core away for that long, which was heard (New 3DS, 2026-11-12). Now it
-// draws too. It has a third copy, which it takes through the frame's log where the frame ends,
-// drawing every line no worker has started; a line a worker has held for longer than a line takes
-// it draws itself and takes over. The workers keep to their even and odd lines.
+// have drawn their lines: in a 2001 kart racer's races 2 to 6 ms of every frame, and 20 to 30 ms
+// whenever the system took a worker's core away for that long, which was heard (New 3DS,
+// 2026-11-12). Now it draws too. It has a third copy, which it takes through the frame's log where
+// the frame ends, drawing every line no worker has started; a line a worker has held for longer
+// than a line takes it draws itself and takes over. The workers keep to their even and odd lines.
 //
 // A line's word holds the frame's number, CLAIMED or DONE, and who by (1 and 2: the workers, 3: the
 // emulation thread's copy); words of an earlier frame count as free, and a copy still in an earlier

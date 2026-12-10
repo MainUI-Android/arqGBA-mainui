@@ -546,7 +546,8 @@ struct Jit {
 	// each mark's start up to the next mark, code at or past its hotEnd is cold code. freshNext: the
 	// code memory no stretch has taken yet.
 	// markCap: as many as MARKS_PER_MIB for each MiB of code memory, as a game that compiles all the
-	// time (Payback) lays out about 3.4 a MiB, and running out empties the code memory early.
+	// time (a 2004 3D open-world action game) lays out about 3.4 a MiB, and running out empties the
+	// code memory early.
 	struct StretchMark {
 		uint8_t* start;
 		uint8_t* hotEnd;

@@ -1281,7 +1281,7 @@ void sioAttach(struct GBA*, const struct SioLink*);
 void sioLinkChanged(struct GBA*);
 // Whether this console leaves the cable's SD line high: in multiplayer mode, or in general-purpose
 // mode unless it drives SD low. A program sent by MultiBoot resets the port to general-purpose mode
-// while the parent checks SD, as Super Mario Advance's does.
+// while the parent checks SD, as a 2001 platformer's does.
 bool sioSdHigh(const struct GBA*);
 // A multiplayer child shows the parent's transfer under way: its busy bit is set until it ends.
 void sioOthersTransfer(struct GBA*);

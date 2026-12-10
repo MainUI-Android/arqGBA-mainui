@@ -68,7 +68,7 @@ static int restartButtons;
 // the first turboPulse of them.
 static unsigned turboPeriod = TURBO_FEWEST;
 static unsigned turboPulse = 2;
-// Boktai's sunlight, 0 to 10.
+// The sunlight a solar sensor cartridge (a 2003 action role-playing game) reads, 0 to 10.
 static int solarLevel = 5;
 // What the buttons have done that a state holds, so a rollback replays them alike: each turbo
 // button's place in its period, and whether the Solar Sensor's stick and the tilt flick were held.
@@ -208,9 +208,9 @@ static struct Transfer {
 	bool answered;
 	uint32_t in[3];
 	// The other consoles' data, and when to take it: as the transfer starts in normal mode, since
-	// both ends shift out from the first bit, or as it ends in multiplayer mode, which Kirby & The
-	// Amazing Mirror needs with four players. pending has a bit for each console whose data is
-	// still to be taken.
+	// both ends shift out from the first bit, or as it ends in multiplayer mode, which a 2004
+	// platformer needs with four players. pending has a bit for each console whose data is still to be
+	// taken.
 	uint32_t data[MAX_PLAYERS];
 	int32_t takeAt[MAX_PLAYERS];
 	uint8_t pending;
@@ -4061,9 +4061,9 @@ static bool readMotion(uint16_t keys, int* x, int* y) {
 	return false;
 }
 
-// Feeds the tilt sensor of a Game Boy cartridge that has one (Kirby Tilt 'n' Tumble). L flicks the
-// console upwards, which is how Kirby jumps, whatever tilts it (a Game Boy has no L); R still
-// stretches the picture.
+// Feeds the tilt sensor of a Game Boy cartridge that has one (a 2000 platformer steered by
+// tilting). L flicks the console upwards, which is how its hero jumps, whatever tilts it (a Game
+// Boy has no L); R still stretches the picture.
 static void readTilt(uint16_t keys) {
 	int x;
 	int y;

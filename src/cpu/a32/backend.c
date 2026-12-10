@@ -1648,8 +1648,8 @@ static void storeScratch(struct Compiler* c, int slot, int r, const struct Inst*
 // together (hi alone for MUL); V is kept.
 // The carry is a call into C that goes through the multiplier's stages, so it is worked out only
 // where something reads it before it is set again (carry), as the other backends do: every Thumb
-// MUL sets the flags, and Mario Kart's races spent 2% of the CPU's time on carries nothing read
-// (2026-11-09).
+// MUL sets the flags, and a 2001 kart racer's races spent 2% of the CPU's time on carries nothing
+// read (2026-11-09).
 static void emitMultiplyFlags(struct Compiler* c, int kind, int lo, int hi, bool carry) {
 	struct Emitter* e = &c->e;
 	if (carry) {

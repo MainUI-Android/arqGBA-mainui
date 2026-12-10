@@ -354,7 +354,7 @@ void GB_megaduck_laptop_peripheral_update(GB_gameboy_t *gb, uint8_t cycles) {
     // Reset counter until next update
     periph->t_states_till_update = MEGADUCK_LAPTOP_TICK_COUNT_RESET;
 
-    // Since the German System ROM and DataBank don't re-init the printer when
+    // Since the German System ROM and one laptop program don't re-init the printer when
     // starting a new print job, try to detect it by elapsed time since the
     // last print activity was detected. That way the print preview window can
     // be re-opened if needed in the absence of the print init command.
