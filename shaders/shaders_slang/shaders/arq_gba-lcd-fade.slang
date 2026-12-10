@@ -2,9 +2,8 @@
 
 // Copyright (c) 2026 Magnominus
 //
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Licensed under the GNU General Public License, version 2 or (at your option) any later version: see LICENSE.
 
 // arqGBA's LCD Ghosting and Interlaced Rows for RetroArch, drawn as the core draws them on the CPU
 // (libretro/lcd.c), at the console's resolution, from the last frame shown. Ghosting moves each

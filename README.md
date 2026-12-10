@@ -1127,9 +1127,8 @@ Code taken from other projects, each under its own license (see License):
   clock files carry too. It is also the yardstick the GBA side is compared with, through
   `tests/mgba-oracle.patch`.
 - **SameBoy** (Lior Halphon, MIT): arqGB's CPU access and HALT timing and its PPU's STAT logic and
-  line timing, its MBC7, HuC3 and Pocket Camera, the Game Boy screen palettes other than Grayscale,
-  and the Game Boy Color and Game Boy Advance color correction curves. A SameBoy-based build is also the
-  reference the Game Boy side is tested against.
+  line timing, its MBC7, HuC3 and Pocket Camera, and the Game Boy Color and Game Boy Advance color
+  correction curves. A SameBoy-based build is also the reference the Game Boy side is tested against.
 - **Super Junior SameDuck** (bbbbbr, SameBoy's Expat license): the Mega Duck laptops' controller in
   `libretro/megaduck/megaduck_laptop*.c`, and its keyboard map.
 - **libretro** (MIT): `libretro.h`, in Arqulators' `libretro/`.
@@ -1164,13 +1163,15 @@ word.
 
 ## License
 
-Distributed under the GNU General Public License, version 2 or later (`LICENSE`), because arqGB
-(Arqulators' `gb/`) and Arqulators are. Each part keeps its own notice:
+Distributed under the GNU General Public License, version 2 or (at your option) any later version
+(`LICENSE`). arqGBA's own files are under it. The parts that come from other projects keep their own
+licenses, and each file's header says which applies:
 
 | Part | License |
 | --- | --- |
-| `src/`, `tests/`, the `libretro/` glue | Mozilla Public License 2.0 (`LICENSES/MPL-2.0.txt`); files that follow mGBA's code carry its copyright notice too |
-| `app/`, `app.cmake`, `shaders/`, `bios/`, `gbboot/` | Mozilla Public License 2.0 |
-| `arqulators/` | its own notices: GNU GPL, version 2 or later, including arqGB (`gb/`, the parts that follow SameBoy under its Expat license, `LICENSES/SameBoy.txt`), with `libretro/libretro.h` MIT, the fonts under the SIL Open Font License 1.1 and its `deps/` under their own |
-| The Game Boy palettes (other than Grayscale) and color curves in `libretro/gb-arq_gb.c` | MIT, from SameBoy (Lior Halphon) |
+| arqGBA's own files in `src/`, `tests/`, `libretro/`, `app/`, `shaders/`, `bios/` and `gbboot/`, and the build files | GNU GPL, version 2 or later |
+| The files that follow mGBA's code, which carry its copyright notice: `src/gba.c`, `src/memory.c`, `src/timing.c`, `src/io/io.c`, `src/audio/audio.c`, `src/audio/psg.c`, `src/cart/cart.c`, `src/cart/ereader.c`, `src/cart/gpio.c`, `src/cart/overrides.c`, `src/cart/savedata.c`, `src/cheats.c`, `src/cheats.h`, `src/video/render.c`, `src/video/render.h`, `src/video/render-private.h`, `bios/start.s` and `libretro/dolphin.c`; and `tests/mgba-oracle.patch`, which changes mGBA itself | Mozilla Public License 2.0 (`LICENSES/MPL-2.0.txt`), which lets them be part of a GPL program (its section 3.3) |
+| `src/bios-image.c`, the BIOS built from `bios/` | MPL-2.0 for the part built from `bios/start.s`, GPL version 2 or later for the rest |
+| The Game Boy Color and Game Boy Advance color correction curves in `libretro/gb-arq_gb.c` | MIT, from SameBoy (Lior Halphon, `LICENSES/SameBoy.txt`) |
 | `libretro/megaduck/megaduck_laptop*` | Expat, from Super Junior SameDuck (`libretro/megaduck/LICENSE`) |
+| `arqulators/` | its own notices: GNU GPL, version 2 or later, including arqGB (`gb/`, the parts that follow SameBoy under its Expat license, `LICENSES/SameBoy.txt`), with `libretro/libretro.h` MIT, the fonts under the SIL Open Font License 1.1 and its `deps/` under their own |
