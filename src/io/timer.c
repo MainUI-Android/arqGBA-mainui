@@ -271,6 +271,26 @@ static void controlWritten(struct GBA* gba, void* context, uint32_t late) {
 	}
 }
 
+// After a state is loaded: the prescaler is one of the four shifts (from TMxCNT_H, as
+// controlWritten sets it), the count is 16 bits (start shifts 0x10000 less it), the quiet overflows
+// are as many as quietOverflows plans, and timer 0 has no timer before it to count.
+__attribute__((cold)) void timersLoaded(struct GBA* gba) {
+	for (int i = 0; i < 4; ++i) {
+		struct Timer* timer = &gba->timers[i];
+		int const bits = timer->prescaleBits;
+		if (bits != 0 && bits != 6 && bits != 8 && bits != 10) {
+			timer->prescaleBits = PRESCALE_BITS[gba->io[IO(REG_TM0CNT_LO + 2 + (i << 2))] & 3];
+		}
+		if (timer->counter > 0xFFFF) {
+			timer->counter = timer->reload;
+		}
+		if (timer->quiet < 0 || timer->quiet > QUIET_MAX) {
+			timer->quiet = 0;
+		}
+	}
+	gba->timers[0].countUp = false;
+}
+
 void timerInit(struct GBA* gba) {
 	memset(gba->timers, 0, sizeof(gba->timers));
 	for (int i = 0; i < 4; ++i) {

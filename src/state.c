@@ -335,23 +335,243 @@ static bool codeChanged(const struct GBA* gba, const struct GBA* saved) {
 	return false;
 }
 
-// Loads a state. It is refused if the header isn't this version's. What belongs to the host, such
-// as the ROM, the compiled code and the frontend's callbacks, is kept from the running machine.
-bool gbaLoadState(struct GBA* gba, const void* state, size_t size) {
+// A state comes from a file, or from another console over netplay, so it is checked before it is
+// taken. Its header must be this version's, with each event queued once, the video event among
+// them; what the host set up for this game must be its own; and the machine's clocks and queue
+// must be as it keeps them (stateFits), or the state is refused and the machine left as it was.
+// Past that, each value used as an index, a divisor, a shift, a loop's bound or a pointer is
+// brought into its range (stateChecked), in ways that leave every value the machine itself makes
+// as it is, so a state it saved loads as it always did.
+#define AT(field) offsetof(struct GBA, field)
+
+enum {
+	// events() lists the video event after the timers', DMA's and the interrupt stages' 28. It is
+	// always queued: with nothing queued, a halted CPU would wait for ever.
+	VIDEO_EVENT = 28,
+	// A frame's lines and a line's cycles, as video.c has them.
+	VIDEO_LINES = 228,
+	LINE_CYCLES = 1232,
+	// Events run when they come due, or as soon after as the CPU or DMA lets them: never as late as
+	// this. An event that late could run with any lateness up to 2^31 cycles.
+	OVERDUE_MOST = 0x100000,
+};
+
+// What the cartridge set up from its file: the mappers' tables and pages come from it.
+static const struct {
+	uint32_t offset, size;
+} stateFixed[] = {
+#define FIXED(field) { AT(field), sizeof(((struct GBA*) 0)->field) }
+	FIXED(cart.matrix), FIXED(cart.multi), FIXED(cart.vfame),
+#undef FIXED
+};
+
+// Every bool of the machine's a state holds, by its offset (the CPU's two in Loaded, and those the
+// host sets after loading, aside): a byte other than 0 or 1 there is no bool, and the compiler may
+// count on that, in arithmetic or as an index. Arrays of them and those in arrays are below.
+static const uint32_t stateBools[] = {
+	AT(cpu.prefetching), AT(prefetchEnabled), AT(dmaReenter), AT(lastAccessDma), AT(prefetchDisabled), AT(vramStall),
+	AT(irq.ime), AT(irq.available), AT(irq.line), AT(irq.lineDriven), AT(irq.quietPending), AT(irq.quietLater),
+	AT(video.drawn),
+	AT(audio.psg.ch1.sweep.direction), AT(audio.psg.ch1.sweep.enable), AT(audio.psg.ch1.sweep.occurred),
+	AT(audio.psg.ch1.envelope.direction), AT(audio.psg.ch1.control.stop),
+	AT(audio.psg.ch2.sweep.direction), AT(audio.psg.ch2.sweep.enable), AT(audio.psg.ch2.sweep.occurred),
+	AT(audio.psg.ch2.envelope.direction), AT(audio.psg.ch2.control.stop),
+	AT(audio.psg.ch3.size), AT(audio.psg.ch3.bank), AT(audio.psg.ch3.enable), AT(audio.psg.ch3.stop), AT(audio.psg.ch3.readable),
+	AT(audio.psg.ch4.envelope.direction), AT(audio.psg.ch4.power), AT(audio.psg.ch4.stop),
+	AT(audio.psg.ch1Right), AT(audio.psg.ch2Right), AT(audio.psg.ch3Right), AT(audio.psg.ch4Right),
+	AT(audio.psg.ch1Left), AT(audio.psg.ch2Left), AT(audio.psg.ch3Left), AT(audio.psg.ch4Left),
+	AT(audio.psg.playingCh1), AT(audio.psg.playingCh2), AT(audio.psg.playingCh3), AT(audio.psg.playingCh4),
+	AT(audio.psg.skipFrame), AT(audio.psg.enable), AT(audio.psg.cached),
+	AT(audio.volumeChA), AT(audio.volumeChB), AT(audio.chARight), AT(audio.chALeft), AT(audio.chATimer),
+	AT(audio.chBRight), AT(audio.chBLeft), AT(audio.chBTimer), AT(audio.enable),
+	AT(savedata.dirty),
+	AT(gpio.rtc.commandActive), AT(gpio.rtc.sckEdge), AT(gpio.rtc.sioOutput), AT(gpio.gyroEdge), AT(gpio.lightEdge), AT(gpio.rumble),
+	AT(sio.rfu.pushing), AT(sio.rfu.open), AT(sio.rfu.answered), AT(sio.rfu.timed), AT(sio.rfu.exchange),
+	AT(cart.vfameChanging), AT(cart.multiLocked),
+	AT(renderer.spriteMosaic), AT(renderer.blendDirty), AT(renderer.paletteDirty), AT(renderer.stereo), AT(renderer.lineStereo),
+	AT(renderer.forceTarget1), AT(renderer.oamDirty), AT(renderer.oamPending), AT(renderer.winN[0].on), AT(renderer.winN[1].on),
+};
+
+static void boolAt(uint8_t* bytes, size_t offset) {
+	bytes[offset] = bytes[offset] != 0;
+}
+
+// The machine's time now, from a state's clocks (timingCurrentTime only reads them).
+static uint32_t stateNow(const struct GBA* saved) {
+	return timingCurrentTime((struct GBA*) saved);
+}
+
+static bool queueFits(const struct StateHeader* header) {
+	if (header->queued > EVENTS) {
+		return false;
+	}
+	uint64_t seen = 0;
+	for (int i = 0; i < header->queued; ++i) {
+		unsigned const n = header->queue[i];
+		if (n >= EVENTS || (seen >> n & 1)) {
+			return false;
+		}
+		seen |= 1ull << n;
+	}
+	return seen >> VIDEO_EVENT & 1;
+}
+
+static bool stateFits(struct GBA* gba, const struct StateHeader* header, const struct GBA* saved) {
+	const uint8_t* bytes = (const uint8_t*) saved;
+	for (size_t i = 0; i < sizeof(stateFixed) / sizeof(stateFixed[0]); ++i) {
+		if (memcmp((const uint8_t*) gba + stateFixed[i].offset, bytes + stateFixed[i].offset, stateFixed[i].size)) {
+			return false;
+		}
+	}
+	// A multi-game cartridge's size is that of the game showing, which cartRestore copies in from
+	// where the state has it in the file.
+	if ((saved->romSize != gba->romSize && !gba->cart.multi) || saved->multibootSize != gba->multibootSize) {
+		return false;
+	}
+	const struct Cart* cart = &saved->cart;
+	if (gba->cart.multi && (saved->romSize > SIZE_ROM || cart->multiAt > gba->cart.fileSize ||
+	                        cart->multiLength > gba->cart.fileSize - cart->multiAt || cart->multiLength > SIZE_ROM)) {
+		return false;
+	}
+	// The CPU Clock, 25% to 400% in quarters (timing.c divides by them), and the two clocks, which
+	// move together, with the cycles under way folded into them (gbaSaveState).
+	if (saved->cpu.overclock < -3 || saved->cpu.overclock > 12 || saved->timing.masterCycles != (uint32_t) saved->timing.globalCycles ||
+	    saved->cpu.cycles) {
+		return false;
+	}
+	// The line, which the renderer's tables of lines are indexed by, and when it started: lines
+	// start when something looks, and never a frame after the last (videoSync catches up a line at a
+	// time).
+	uint32_t const now = stateNow(saved);
+	if (saved->video.vcount < 0 || saved->video.vcount >= VIDEO_LINES || now - saved->video.lineStart >= 2 * VIDEO_LINES * LINE_CYCLES) {
+		return false;
+	}
+	// The queue: soonest first, by time and then by priority (the host's), as timingSchedule
+	// keeps it, and none of it far overdue.
+	struct Event* queued[EVENTS];
+	struct Event* own[EVENTS];
+	events((struct GBA*) saved, queued);
+	events(gba, own);
+	for (int i = 0; i < header->queued; ++i) {
+		int const n = header->queue[i];
+		if ((int32_t) (queued[n]->when - now) < -OVERDUE_MOST) {
+			return false;
+		}
+		int const before = i ? header->queue[i - 1] : 0;
+		int32_t const after = queued[before]->when - queued[n]->when;
+		if (i && (after > 0 || (after == 0 && own[before]->priority > own[n]->priority))) {
+			return false;
+		}
+	}
+	// Save memory: its type, and its data and the bank Flash reads, kept as offsets into the
+	// machine: none, or its storage (the bank either 64 KiB half of it). Once the type is known it
+	// has its data, and Flash its bank.
+	int type;
+	_Static_assert(sizeof(saved->savedata.type) == sizeof(type), "the save type is read as an int");
+	memcpy(&type, &saved->savedata.type, sizeof(type));
+	uint64_t const storage = AT(savedata.storage);
+	uint64_t const data = saved->savedata.dataSlot;
+	uint64_t const bank = saved->savedata.currentBankSlot;
+	if (type < SAVEDATA_AUTODETECT || type > SAVEDATA_SRAM512 || (data && data != storage) || (bank && bank != storage && bank != storage + 0x10000)) {
+		return false;
+	}
+	if ((type > SAVEDATA_FORCE_NONE && !data) || ((type == SAVEDATA_FLASH512 || type == SAVEDATA_FLASH1M) && !bank)) {
+		return false;
+	}
+	return true;
+}
+
+bool gbaStateFits(struct GBA* gba, const void* state, size_t size) {
 	struct StateHeader header;
 	if (size < gbaStateSize()) {
 		return false;
 	}
 	memcpy(&header, state, sizeof(header));
-	if (header.magic != STATE_MAGIC || header.size != sizeof(struct GBA) || header.queued > EVENTS) {
+	return header.magic == STATE_MAGIC && header.size == sizeof(struct GBA) && queueFits(&header) &&
+	       stateFits(gba, &header, (const struct GBA*) ((const uint8_t*) state + sizeof(header)));
+}
+
+static void stateChecked(struct GBA* gba) {
+	uint8_t* bytes = (uint8_t*) gba;
+	for (size_t i = 0; i < sizeof(stateBools) / sizeof(stateBools[0]); ++i) {
+		boolAt(bytes, stateBools[i]);
+	}
+	struct Event* all[EVENTS];
+	events(gba, all);
+	for (int i = 0; i < EVENTS; ++i) {
+		boolAt((uint8_t*) &all[i]->endsRun, 0);
+	}
+	for (int i = 0; i < 4; ++i) {
+		struct Timer* timer = &gba->timers[i];
+		boolAt((uint8_t*) &timer->countUp, 0);
+		boolAt((uint8_t*) &timer->doIrq, 0);
+		boolAt((uint8_t*) &timer->enable, 0);
+		boolAt((uint8_t*) &timer->running, 0);
+		boolAt((uint8_t*) &gba->dma[i].fifo, 0);
+		struct IrqChange* stages[3] = { &gba->irq.apply[i], &gba->irq.availableChange[i], &gba->irq.lineChange[i] };
+		for (int stage = 0; stage < 3; ++stage) {
+			boolAt((uint8_t*) &stages[stage]->value, 0);
+			// A stage in flight is queued, and only then (scheduleChange schedules a free one).
+			stages[stage]->busy = timingIsScheduled(gba, &stages[stage]->event);
+		}
+		boolAt((uint8_t*) &gba->sio.rfu.clients[i].active, 0);
+		struct RenderBackground* bg = &gba->renderer.bg[i];
+		boolAt((uint8_t*) &bg->refxWritten, 0);
+		boolAt((uint8_t*) &bg->refyWritten, 0);
+		boolAt((uint8_t*) &bg->objwinOnly, 0);
+		boolAt((uint8_t*) &bg->variant, 0);
+	}
+	for (int i = 0; i < RFU_ROOMS; ++i) {
+		boolAt((uint8_t*) &gba->sio.rfu.rooms[i].heard, 0);
+		boolAt((uint8_t*) &gba->sio.rfu.rooms[i].live, 0);
+	}
+	for (size_t i = 0; i < sizeof(gba->renderer.stereoValue); ++i) {
+		boolAt((uint8_t*) gba->renderer.stereoValue, i);
+	}
+	for (int y = 0; y < SCREEN_HEIGHT; ++y) {
+		boolAt((uint8_t*) gba->renderer.cache[y].windowOn, 0);
+		boolAt((uint8_t*) gba->renderer.cache[y].windowOn, 1);
+	}
+
+	// The CPU: its mode is the CPSR's, and it isn't inside an idle loop's probe.
+	Loaded(gba);
+	gba->idleProbing = false;
+	// What compiled code and the cartridge bus leave as they go, saved as zero (leaveOutHost).
+	gba->exitPc = 0;
+	memset(gba->exitOps, 0, sizeof(gba->exitOps));
+	gba->exitReason = 0;
+	gba->exitFlags = 0;
+	memset(gba->jitScratch, 0, sizeof(gba->jitScratch));
+	gba->jitBase = 0;
+	gba->biosPrefetchNext = 0;
+	gba->romLatch = 0;
+	gba->romNext = 0;
+
+	memoryLoaded(gba);
+	dmaLoaded(gba);
+	timersLoaded(gba);
+	audioLoaded(gba);
+	gpioLoaded(gba);
+	ereaderLoaded(gba);
+	rfuLoaded(gba);
+	renderLoaded(&gba->renderer);
+}
+
+#undef AT
+
+// Loads a state. It is refused if it doesn't fit this machine (stateFits), leaving the machine as it
+// was. What belongs to the host, such as the ROM, the compiled code and the frontend's callbacks, is
+// kept from the running machine.
+bool gbaLoadState(struct GBA* gba, const void* state, size_t size) {
+	if (!gbaStateFits(gba, state, size)) {
 		return false;
 	}
+	struct StateHeader header;
+	memcpy(&header, state, sizeof(header));
+	uint8_t* const headerBytes = (uint8_t*) &header;
+	boolAt(headerBytes, offsetof(struct StateHeader, hblank));
+	boolAt(headerBytes, offsetof(struct StateHeader, gpioKept));
 	const struct GBA* saved = (const struct GBA*) ((const uint8_t*) state + sizeof(header));
-	// A multi-game cartridge's size is that of the game showing.
-	if ((saved->romSize != gba->romSize && !gba->cart.multi) || saved->multibootSize != gba->multibootSize) {
-		return false;
-	}
-	bool flush = codeChanged(gba, saved);
 	struct GBA* host = malloc(sizeof(*host));
 	if (!host) {
 		return false;
@@ -411,10 +631,12 @@ bool gbaLoadState(struct GBA* gba, const void* state, size_t size) {
 	gba->cartTrapped = host->cartTrapped;
 	gba->cartTrapAt = host->cartTrapAt;
 
-	// The events: what they call is the host's; when they come and in what order is the state's.
+	// The events: what they call, and their order among events due together, is the host's; when
+	// they come and in what order is the state's.
 	for (int i = 0; i < EVENTS; ++i) {
 		all[i]->callback = was[i]->callback;
 		all[i]->context = was[i]->context;
+		all[i]->priority = was[i]->priority;
 		all[i]->next = NULL;
 	}
 	videoEventRestore(gba, header.hblank);
@@ -425,6 +647,8 @@ bool gbaLoadState(struct GBA* gba, const void* state, size_t size) {
 		*link = all[header.queue[i]];
 		link = &(*link)->next;
 	}
+	stateChecked(gba);
+	bool const flush = codeChanged(host, gba);
 	timingResetNextEvent(gba);
 	free(host);
 

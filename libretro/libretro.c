@@ -5658,17 +5658,33 @@ static bool loadConsoles(const void* data, size_t size) {
 	int32_t ahead[MAX_PLAYERS];
 	memcpy(ahead, at, playersHere * sizeof(ahead[0]));
 	at += playersHere * sizeof(ahead[0]);
+	// Every console's state is checked before any is loaded, so all of them load or none does.
+	for (int i = 0; i < playersHere; ++i) {
+		if (!gbaStateFits(gbas[i], at + i * gbaStateSize(), gbaStateSize())) {
+			return false;
+		}
+	}
 	for (int i = 0; i < playersHere; ++i) {
 		if (!gbaLoadState(gbas[i], at, gbaStateSize())) {
 			return false;
 		}
 		at += gbaStateSize();
+		// A console stops a few cycles past a frame's end, and runs on from there (runAdvances).
+		if (ahead[i] < 0 || ahead[i] >= GBA_FRAME_CYCLES) {
+			ahead[i] = 0;
+		}
 	}
 	memcpy(gbaAhead, ahead, playersHere * sizeof(gbaAhead[0]));
 	memcpy(transfers, at, playersHere * sizeof(transfers[0]));
 	at += playersHere * sizeof(transfers[0]);
 	for (int i = 0; i < playersHere; ++i) {
 		cables[i].ready = *at++;
+		// A transfer's flags are bools, and it waits for the data of the other consoles here alone:
+		// takeData clears no other bit, so with one it would wait for ever.
+		uint8_t* const flags = (uint8_t*) &transfers[i];
+		flags[offsetof(struct Transfer, waiting)] = flags[offsetof(struct Transfer, waiting)] != 0;
+		flags[offsetof(struct Transfer, answered)] = flags[offsetof(struct Transfer, answered)] != 0;
+		transfers[i].pending &= ((1 << playersHere) - 1) & ~(1 << i);
 	}
 	memcpy(gbaShown, at, playersHere * sizeof(gbaShown[0]));
 	return true;

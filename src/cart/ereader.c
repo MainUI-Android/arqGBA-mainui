@@ -203,6 +203,15 @@ void ereaderReset(struct GBA* gba) {
 	e->activeRegister = 0;
 }
 
+// After a state is loaded: the scan's column, from where a card starts (-24) to the last step
+// writeControl1 takes it to (4200); readData reads the card's dots from it.
+__attribute__((cold)) void ereaderLoaded(struct GBA* gba) {
+	struct EReader* e = &gba->ereader;
+	if (e->scanX < -24 || e->scanX > 4200) {
+		e->scanX = 0;
+	}
+}
+
 void ereaderFree(struct GBA* gba) {
 	struct EReaderCards* c = gba->ereader.cards;
 	if (!c) {

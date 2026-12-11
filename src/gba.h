@@ -868,6 +868,9 @@ bool cpuMultiplyCarryFull(uint32_t multiplier);
 bool cpuMultiplyCarryLow(uint32_t multiplicand, uint32_t multiplier, uint32_t accum);
 bool cpuMultiplyCarryHigh(uint32_t multiplicand, uint32_t multiplier, uint32_t accumHi, bool sign);
 void cpuMsr(struct GBA*, uint32_t value, uint32_t packed);
+// After a state is loaded: the banked registers swapped to the CPSR's mode if the state's mode
+// differs, and the CPU's two bools made 0 or 1 (Arqulators' cpu/arm, ARM(Loaded)).
+void Loaded(struct GBA*);
 uint32_t jitHelperMsrFast(struct GBA*, uint32_t value, uint32_t packed);
 
 // gba.c
@@ -927,6 +930,9 @@ void gbaFrameEnded(struct GBA*);
 size_t gbaStateSize(void);
 void gbaSaveState(struct GBA*, void* state);
 bool gbaLoadState(struct GBA*, const void* state, size_t size);
+// Whether gbaLoadState would take a state, without loading it: for several consoles loaded
+// together, which all load or none does.
+bool gbaStateFits(struct GBA*, const void* state, size_t size);
 void statePicturesForget(const struct GBA*);
 
 // memory.c
@@ -939,6 +945,9 @@ void memorySetActiveRegion(struct GBA*, uint32_t address);
 bool memoryCanFetch(struct GBA*, uint32_t address);
 void memoryAdjustWaitstates(struct GBA*, uint16_t parameters);
 void memoryAdjustEwramWaitstates(struct GBA*, uint16_t parameters);
+// After a state is loaded: wait states, regions and the prefetcher in range (each Loaded function
+// below is the same, for its part, and leaves a state the machine saved as it was).
+void memoryLoaded(struct GBA*);
 uint32_t memoryLoad32(struct GBA*, uint32_t address, int* cycles);
 uint32_t memoryLoad16(struct GBA*, uint32_t address, int* cycles);
 uint32_t memoryLoad8(struct GBA*, uint32_t address, int* cycles);
@@ -1035,6 +1044,7 @@ void videoCaptureArmed(struct GBA*);
 
 // timer.c
 void timerInit(struct GBA*);
+void timersLoaded(struct GBA*);
 uint16_t timerReadCounter(struct GBA*, int timer);
 int32_t timerUntilTick(struct GBA*, int timer);
 void timerWriteReload(struct GBA*, int timer, uint16_t reload);
@@ -1054,6 +1064,7 @@ bool timerDeferrable(struct GBA*, const struct Event*);
 // dma.c
 void dmaInit(struct GBA*);
 void dmaReset(struct GBA*);
+void dmaLoaded(struct GBA*);
 uint32_t dmaWriteSource(struct GBA*, int dma, uint32_t address);
 uint32_t dmaWriteDest(struct GBA*, int dma, uint32_t address);
 uint16_t dmaWriteControl(struct GBA*, int dma, uint16_t control);
@@ -1082,6 +1093,7 @@ void busDmaWrite(struct GBA*, uint32_t address, uint32_t value, int size, bool s
 // audio.c
 void audioInit(struct GBA*);
 void audioReset(struct GBA*);
+void audioLoaded(struct GBA*);
 void audioSample(struct GBA*, int32_t timestamp);
 // Handles an overflow of the timer a FIFO plays at, at time.
 void audioSampleFifo(struct GBA*, int fifo, uint32_t time);
@@ -1165,6 +1177,7 @@ void audioThreadClone(struct GBA*);
 // psg.c
 void psgInit(struct GBA*);
 void psgReset(struct GBA*);
+void psgLoaded(struct GBA*);
 void psgRun(struct GBA*, int32_t timestamp, int channels);
 void psgUpdateFrame(struct GBA*, int32_t now);
 void psgSample(struct GBA*, int16_t* left, int16_t* right);
@@ -1244,6 +1257,7 @@ void actionReplayLoadState(struct GBA*, const void* state);
 
 // ereader.c
 void ereaderReset(struct GBA*);
+void ereaderLoaded(struct GBA*);
 void ereaderFree(struct GBA*);
 void ereaderCalibrate(struct GBA*);
 void ereaderQueueCard(struct GBA*, const void* data, size_t size);
@@ -1267,6 +1281,7 @@ enum {
 };
 void gpioSetDevices(struct GBA*, int devices);
 void gpioReset(struct GBA*);
+void gpioLoaded(struct GBA*);
 void gpioWrite(struct GBA*, uint32_t address, uint16_t value);
 // The tilt sensor, mapped into the save memory's addresses; offset is the address's low 24 bits.
 uint8_t gpioTiltRead(struct GBA*, uint32_t offset);
@@ -1302,6 +1317,7 @@ int sioJoyCommand(struct GBA*, uint8_t command, uint8_t data[5]);
 void rfuInit(struct GBA*);
 void rfuAttach(struct GBA*, bool attached, const struct RfuAir*);
 void rfuReset(struct GBA*);
+void rfuLoaded(struct GBA*);
 uint32_t rfuTransfer(struct GBA*, uint32_t out);
 uint16_t rfuSiocnt(struct GBA*, uint16_t before, uint16_t after);
 void rfuRcnt(struct GBA*, uint16_t before, uint16_t after);

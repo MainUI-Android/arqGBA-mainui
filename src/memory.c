@@ -124,9 +124,8 @@ void memorySetActiveRegion(struct GBA* gba, uint32_t address) {
 	}
 }
 
-// Called when WAITCNT is written: sets the cartridge's and SRAM's wait states, and switches the
-// prefetch buffer on or off.
-void memoryAdjustWaitstates(struct GBA* gba, uint16_t parameters) {
+// The cartridge's and SRAM's wait states as WAITCNT sets them.
+static void cartridgeWaits(struct GBA* gba, uint16_t parameters) {
 	int sram = parameters & 3;
 	int ws[3] = { (parameters >> 2) & 3, (parameters >> 5) & 3, (parameters >> 8) & 3 };
 	int wsSeq[3] = { (parameters >> 4) & 1, (parameters >> 7) & 1, (parameters >> 10) & 1 };
@@ -146,6 +145,12 @@ void memoryAdjustWaitstates(struct GBA* gba, uint16_t parameters) {
 			gba->waitS32[r] = 2 * gba->waitS16[r] + 1;
 		}
 	}
+}
+
+// Called when WAITCNT is written: sets the cartridge's and SRAM's wait states, and switches the
+// prefetch buffer on or off.
+void memoryAdjustWaitstates(struct GBA* gba, uint16_t parameters) {
+	cartridgeWaits(gba, parameters);
 	if (gba->prefetchEnabled && !(parameters & 0x4000)) {
 		gba->prefetchDisabled = true;
 		// The read in flight finishes, and that is as far ahead as it gets.
@@ -168,6 +173,48 @@ void memoryAdjustEwramWaitstates(struct GBA* gba, uint16_t parameters) {
 	gba->waitN16[REGION_EWRAM] = gba->waitS16[REGION_EWRAM] = wait;
 	gba->waitN32[REGION_EWRAM] = gba->waitS32[REGION_EWRAM] = 2 * wait + 1;
 	updateWritePcCosts(gba);
+}
+
+// After a state is loaded. The wait states are the registers' (WAITCNT, and the work RAM register
+// at 0x800, whose write of 15 leaves work RAM's as they were, so they are kept if they are any it
+// can set) and the other regions' power-on ones: an access then costs at most 18 cycles, and the
+// prefetcher's duty, which compiled code indexes a table of 32 by, stays under that. The regions
+// code runs from are -1 or one of the 16 (memorySetActiveRegion), and the prefetcher reading on is
+// at most eight halfwords ahead, which prefetcherStop counts through.
+__attribute__((cold)) void memoryLoaded(struct GBA* gba) {
+	int const ewram = gba->waitN16[REGION_EWRAM];
+	bool const ewramSet = ewram >= 1 && ewram <= 15 && gba->waitS16[REGION_EWRAM] == ewram && gba->waitN32[REGION_EWRAM] == 2 * ewram + 1 &&
+	                      gba->waitS32[REGION_EWRAM] == 2 * ewram + 1;
+	for (int i = 0; i < 256; ++i) {
+		gba->waitN16[i] = i < 16 ? BASE_WAIT_N16[i] : 0;
+		gba->waitS16[i] = i < 16 ? BASE_WAIT_S16[i] : 0;
+		gba->waitN32[i] = i < 16 ? BASE_WAIT_N32[i] : 0;
+		gba->waitS32[i] = i < 16 ? BASE_WAIT_S32[i] : 0;
+	}
+	if (ewramSet) {
+		gba->waitN16[REGION_EWRAM] = gba->waitS16[REGION_EWRAM] = ewram;
+		gba->waitN32[REGION_EWRAM] = gba->waitS32[REGION_EWRAM] = 2 * ewram + 1;
+	}
+	cartridgeWaits(gba, gba->io[IO(REG_WAITCNT)]);
+	updateWritePcCosts(gba);
+	if (gba->activeRegion < -1 || gba->activeRegion > REGION_SRAM_MIRROR) {
+		gba->activeRegion = -1;
+	}
+	if (gba->fetchRegion < 0 || gba->fetchRegion > REGION_SRAM_MIRROR) {
+		gba->fetchRegion = REGION_BIOS;
+	}
+	struct Prefetcher* p = &gba->prefetcher;
+	if (gba->cpu.prefetching) {
+		if (p->width != 2 && p->width != 4) {
+			p->width = 2;
+		}
+		if (p->duty < 1 || p->duty > 31) {
+			p->duty = 2;
+		}
+		if (p->full > 8 * p->duty) {
+			p->full = 8 * p->duty;
+		}
+	}
 }
 
 // mGBA's model of the prefetch buffer during a data access outside the cartridge, for accesses

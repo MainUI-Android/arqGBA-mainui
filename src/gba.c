@@ -247,7 +247,9 @@ static bool multibootImage(const uint8_t* data, size_t size) {
 			continue;
 		}
 		uint32_t at = pc + 8 + (in.up ? in.op2.imm : -in.op2.imm);
-		if (at + 4 > size) {
+		// A literal up to 4 bytes before the image wraps to the top of the 32 bits, and at + 4 again to a
+		// small number, which passed as in the image.
+		if (at > size - 4) {
 			break;
 		}
 		memcpy(&word, &data[at], 4);

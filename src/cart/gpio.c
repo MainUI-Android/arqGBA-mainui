@@ -88,6 +88,20 @@ static void rtcUpdateClock(struct GBA* gba) {
 	hw->rtc.time[6] = bcd(date.tm_sec);
 }
 
+// After a state is loaded: the clock's bit within its byte, which is shifted by, and its bytes left
+// of a date or time, which rtcOutput reads time[7 - bytesRemaining] by: 1 to 7 for the date and
+// time, 1 to 3 for the time alone, as rtcBeginCommand and the byte count keep them.
+__attribute__((cold)) void gpioLoaded(struct GBA* gba) {
+	struct Gpio* hw = &gba->gpio;
+	if (hw->rtc.bitsRead < 0 || hw->rtc.bitsRead > 7) {
+		hw->rtc.bitsRead = 0;
+	}
+	int const bytes = RTC_BYTES[rtcCommand(hw->rtc.command)];
+	if (bytes > 1 && (hw->rtc.bytesRemaining < 1 || hw->rtc.bytesRemaining > bytes)) {
+		hw->rtc.bytesRemaining = bytes;
+	}
+}
+
 // The first byte after chip select: which register, and whether it is read or written.
 static void rtcBeginCommand(struct GBA* gba) {
 	struct Gpio* hw = &gba->gpio;

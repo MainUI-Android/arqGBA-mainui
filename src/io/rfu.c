@@ -891,6 +891,64 @@ void rfuSiocntWritten(struct GBA* gba) {
 	}
 }
 
+// A queue holds at most RFU_QUEUE packets, each at most most bytes.
+static void queueLoaded(struct RfuQueue* queue, unsigned most) {
+	if (queue->count > RFU_QUEUE) {
+		queue->count = RFU_QUEUE;
+	}
+	for (int i = 0; i < RFU_QUEUE; ++i) {
+		if (queue->packets[i].length > most) {
+			queue->packets[i].length = most;
+		}
+	}
+}
+
+// After a state is loaded: where the adapter is on the wire, and in the words it takes (at most 32,
+// and fewer than the command's length) or gives back (a reply is at most 28, four rooms of seven);
+// the notice it pushes, three words at most; its radio's state and, as a client, the slot its
+// host gave it, which its packets' header is shifted by; and the packets waiting, each no longer
+// than a host's or a client's.
+__attribute__((cold)) void rfuLoaded(struct GBA* gba) {
+	struct Rfu* rfu = &gba->sio.rfu;
+	if (rfu->wire > WIRE_STOPPED) {
+		rfu->wire = WIRE_ID;
+	}
+	if (rfu->wire == WIRE_DATA) {
+		if (rfu->count >= sizeof(rfu->words) / sizeof(rfu->words[0]) || rfu->count >= rfu->length) {
+			rfu->count = 0;
+		}
+	} else {
+		if (rfu->length > 4 * 7) {
+			rfu->length = 4 * 7;
+		}
+		if (rfu->count > rfu->length) {
+			rfu->count = rfu->length;
+		}
+	}
+	if (rfu->pushLength > 3 || (rfu->pushLength && rfu->pushCount >= rfu->pushLength)) {
+		rfu->pushLength = 0;
+	}
+	if (!rfu->pushLength) {
+		rfu->pushing = false;
+	}
+	if (rfu->radio > RADIO_CLIENT) {
+		rfu->radio = RADIO_IDLE;
+	}
+	if (rfu->number >= RFU_SLOTS) {
+		rfu->number = 0xFF;
+		if (rfu->radio == RADIO_CLIENT) {
+			rfu->radio = RADIO_IDLE;
+		}
+	}
+	if (rfu->tx.length > RFU_HOST_BYTES) {
+		rfu->tx.length = RFU_HOST_BYTES;
+	}
+	queueLoaded(&rfu->rx, RFU_HOST_BYTES);
+	for (int slot = 0; slot < RFU_SLOTS; ++slot) {
+		queueLoaded(&rfu->clients[slot].rx, RFU_CLIENT_BYTES);
+	}
+}
+
 void rfuReset(struct GBA* gba) {
 	struct Rfu* rfu = &gba->sio.rfu;
 	leave(gba);

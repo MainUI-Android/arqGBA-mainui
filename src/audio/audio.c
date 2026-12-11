@@ -129,6 +129,51 @@ void audioWriteSoundbias(struct GBA* gba, uint16_t value) {
 	}
 }
 
+// After a state is loaded: the FIFOs' places in their eight words, the DMA channel each asks (one
+// of the four, or none), the tone channels' volume (a shift of 4 less it), the frontend's samples
+// (at most out's), and the sample interval being filled: its samples so far, as audioWriteSoundbias
+// keeps them (audioSample indexes from there, and past the resolution's count makes none), and its
+// end, at most an interval after now and not too far behind it for audioCatchUp to finish the
+// intervals between one by one, with its start an interval before or, once audioSample has filled
+// it, at its end.
+__attribute__((cold)) void audioLoaded(struct GBA* gba) {
+	struct Audio* audio = &gba->audio;
+	psgLoaded(gba);
+	struct Fifo* fifos[2] = { &audio->chA, &audio->chB };
+	for (int i = 0; i < 2; ++i) {
+		if (fifos[i]->fifoWrite < 0 || fifos[i]->fifoWrite >= AUDIO_FIFO_SIZE) {
+			fifos[i]->fifoWrite = 0;
+		}
+		if (fifos[i]->fifoRead < 0 || fifos[i]->fifoRead >= AUDIO_FIFO_SIZE) {
+			fifos[i]->fifoRead = 0;
+		}
+		if (fifos[i]->dmaSource < 0 || fifos[i]->dmaSource > 3) {
+			fifos[i]->dmaSource = 0;
+		}
+	}
+	audio->volume &= 3;
+	if (audio->outCount > sizeof(audio->out) / sizeof(*audio->out)) {
+		audio->outCount = sizeof(audio->out) / sizeof(*audio->out);
+	}
+	int const res = resolution(audio->soundbias);
+	audio->sampleInterval = 0x200 >> res;
+	if (audio->sampleIndex < 0 || audio->sampleIndex >= AUDIO_MAX_SAMPLES) {
+		audio->sampleIndex = 0;
+	}
+	int32_t const now = timingCurrentTime(gba);
+	int32_t const ahead = audio->nextSample - now;
+	if (ahead < -0x100000 || ahead > SAMPLE_INTERVAL) {
+		audio->nextSample = now;
+		audio->lastSample = now - SAMPLE_INTERVAL;
+		audio->sampleIndex = 0;
+	}
+	uint32_t const gap = (uint32_t) audio->nextSample - (uint32_t) audio->lastSample;
+	if (gap && gap != SAMPLE_INTERVAL) {
+		audio->lastSample = audio->nextSample - SAMPLE_INTERVAL;
+		audio->sampleIndex = 0;
+	}
+}
+
 // Channel 3's wave RAM is two banks: a game reads and writes the one that isn't playing.
 static int waveBank(struct GBA* gba) {
 	// With the hardware off, bank 0 counts as selected, so access goes to bank 1.

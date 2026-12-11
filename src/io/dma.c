@@ -110,6 +110,30 @@ void dmaReset(struct GBA* gba) {
 	gba->dmaIdleCredit = 0;
 }
 
+// After a state is loaded: only the four channels can be waiting or running (dmaRun takes the lowest
+// bit as a channel, and runChannel the active one), and each has at most the units its count
+// register can give left. Credit for the CPU's internal cycles counts down to zero.
+__attribute__((cold)) void dmaLoaded(struct GBA* gba) {
+	gba->dmaRunnable &= 0xF;
+	if (gba->activeDma < -1 || gba->activeDma > 3) {
+		gba->activeDma = -1;
+	}
+	if (gba->performingDma < 0 || gba->performingDma > 7 || (gba->performingDma && !(gba->performingDma & 1))) {
+		gba->performingDma = 0;
+	}
+	if (gba->dmaIdleCredit < 0) {
+		gba->dmaIdleCredit = 0;
+	}
+	for (int i = 0; i < 4; ++i) {
+		int32_t const most = i == 3 ? 0x10000 : 0x4000;
+		if (gba->dma[i].nextCount < 0) {
+			gba->dma[i].nextCount = 0;
+		} else if (gba->dma[i].nextCount > most) {
+			gba->dma[i].nextCount = most;
+		}
+	}
+}
+
 // The address registers, minus the top bits a channel can't address. They are copied to the working
 // addresses when the channel is switched on.
 uint32_t dmaWriteSource(struct GBA* gba, int dma, uint32_t address) {

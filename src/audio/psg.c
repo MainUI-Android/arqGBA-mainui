@@ -190,6 +190,30 @@ void psgReset(struct GBA* gba) {
 	psg->ch4.envelope.dead = 2;
 }
 
+// After a state is loaded: each channel's place in its pattern (the squares' eight duty steps,
+// the wave's 64 samples), its duty, sweep shift and noise shifts, its frequency, eleven bits as
+// the registers write it (runSquare and psgRun divide by 2048 less it), and the wave's volume, two
+// bits and SOUNDCNT_H's 75% one.
+__attribute__((cold)) void psgLoaded(struct GBA* gba) {
+	struct Psg* psg = &gba->audio.psg;
+	struct PsgSquare* squares[2] = { &psg->ch1, &psg->ch2 };
+	for (int i = 0; i < 2; ++i) {
+		struct PsgSquare* ch = squares[i];
+		ch->index &= 7;
+		ch->envelope.duty &= 3;
+		ch->control.frequency &= 0x7FF;
+		ch->sweep.realFrequency &= 0x7FF;
+		ch->sweep.shift &= 7;
+	}
+	psg->ch3.rate &= 0x7FF;
+	psg->ch3.volume &= 7;
+	if (psg->ch3.window < 0 || psg->ch3.window > 63) {
+		psg->ch3.window = 0;
+	}
+	psg->ch4.ratio &= 7;
+	psg->ch4.frequency &= 15;
+}
+
 // Brings a square channel up to timestamp: its duty pattern moves on one step each period.
 static void runSquare(struct PsgSquare* ch, int32_t timestamp) {
 	int period = 4 * (2048 - ch->control.frequency) * TIMING_FACTOR;

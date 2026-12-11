@@ -2346,12 +2346,16 @@ static void dirtySpriteLines(struct Renderer* renderer, uint16_t a, uint16_t b) 
 	}
 }
 
-// [from, from + size) in 2 KiB pages.
+// VRAM's 2 KiB pages, a bit each: pageLines and vramChanged have one for each of the 48.
+enum { VRAM_PAGES = SIZE_VRAM >> 11 };
+#define VRAM_PAGES_ALL ((1ull << VRAM_PAGES) - 1)
+
+// [from, from + size) in 2 KiB pages, as far as VRAM goes: a sprite's tiles can run past its end.
 static uint64_t pageRange(uint32_t from, uint32_t size) {
 	uint32_t first = from >> 11;
 	uint32_t last = (from + size - 1) >> 11;
-	if (last > 63) {
-		last = 63;
+	if (last >= VRAM_PAGES) {
+		last = VRAM_PAGES - 1;
 	}
 	if (first > last) {
 		return 0;
@@ -2406,6 +2410,9 @@ static uint64_t linePages(struct GBA* gba, int y) {
 				row |= 1ull << ((map >> 11) & 63);
 				row |= 1ull << ((character >> 11) & 63);
 			}
+			// A 256-color background's characters from block 3 can be named past VRAM's end, where
+			// there is nothing to read.
+			row &= VRAM_PAGES_ALL;
 			bg->rowKey = key;
 			bg->rowPages = row;
 			bg->mapPages = pageRange(bg->screenBase, 0x2000);
@@ -3352,6 +3359,87 @@ void renderForget(struct Renderer* renderer) {
 	memset(renderer->lineSprites, 0, sizeof(renderer->lineSprites));
 	memset(renderer->linePages, 0, sizeof(renderer->linePages));
 	memset(renderer->pageLines, 0, sizeof(renderer->pageLines));
+}
+
+// After a state is loaded: what the renderer indexes by or loops to is brought into range, as the
+// register writes and the drawing keep it. The backgrounds' blocks and sizes are as BGxCNT sets
+// them (VRAM is read from them), the spans of a line and the windows' edges within the screen, the
+// green swap's changes at most its eight, the sprites listed at most 128, each line's at most them,
+// and the VRAM pages anything read are VRAM's (notePages indexes pageLines by them). The 32-bit
+// palette copies aren't in a state, so they are made again.
+__attribute__((cold)) void renderLoaded(struct Renderer* renderer) {
+	for (int i = 0; i < 4; ++i) {
+		struct RenderBackground* bg = &renderer->bg[i];
+		bg->index = i;
+		bg->priority &= 3;
+		bg->charBase &= 0xC000;
+		bg->screenBase &= 0xF800;
+		bg->size &= 3;
+		bg->rowPages &= VRAM_PAGES_ALL;
+		bg->mapPages &= VRAM_PAGES_ALL;
+	}
+	for (int i = 0; i < 2; ++i) {
+		struct RenderWindowN* win = &renderer->winN[i];
+		if (win->hStart > SCREEN_WIDTH) {
+			win->hStart = SCREEN_WIDTH;
+		}
+		if (win->hEnd > SCREEN_WIDTH) {
+			win->hEnd = SCREEN_WIDTH;
+		}
+	}
+	int const windows = sizeof(renderer->windows) / sizeof(renderer->windows[0]);
+	if (renderer->nWindows < 1 || renderer->nWindows > windows) {
+		renderer->nWindows = 1;
+	}
+	for (int i = 0; i < windows; ++i) {
+		if (renderer->windows[i].endX > SCREEN_WIDTH) {
+			renderer->windows[i].endX = SCREEN_WIDTH;
+		}
+	}
+	if (renderer->start < 0 || renderer->start > SCREEN_WIDTH) {
+		renderer->start = 0;
+	}
+	if (renderer->end < 0 || renderer->end > SCREEN_WIDTH) {
+		renderer->end = 0;
+	}
+	if (renderer->spriteFrom < 0 || renderer->spriteFrom > SCREEN_WIDTH) {
+		renderer->spriteFrom = 0;
+	}
+	if (renderer->spriteTo < 0 || renderer->spriteTo > SCREEN_WIDTH) {
+		renderer->spriteTo = SCREEN_WIDTH;
+	}
+	int const changes = sizeof(renderer->stereoCycle) / sizeof(renderer->stereoCycle[0]);
+	if (renderer->stereoChanges < 0 || renderer->stereoChanges > changes) {
+		renderer->stereoChanges = 0;
+	}
+	uint16_t* const coefficients[3] = { &renderer->blda, &renderer->bldb, &renderer->bldy };
+	for (int i = 0; i < 3; ++i) {
+		if (*coefficients[i] > 0x10) {
+			*coefficients[i] = 0x10;
+		}
+	}
+	int const sprites = sizeof(renderer->sprites) / sizeof(renderer->sprites[0]);
+	if (renderer->oamMax < 0 || renderer->oamMax > sprites) {
+		renderer->oamMax = 0;
+		renderer->oamDirty = true;
+	}
+	for (int i = 0; i < sprites; ++i) {
+		renderer->sprites[i].pages &= VRAM_PAGES_ALL;
+	}
+	for (int y = 0; y < SCREEN_HEIGHT; ++y) {
+		if (renderer->lineSpriteCount[y] > sprites) {
+			renderer->lineSpriteCount[y] = sprites;
+		}
+		for (int j = 0; j < sprites; ++j) {
+			renderer->lineSprites[y][j] &= sprites - 1;
+		}
+		renderer->linePages[y] &= VRAM_PAGES_ALL;
+	}
+	// takeVramChanges makes a byte of 0 or 1 a bit.
+	for (int page = 0; page < VRAM_PAGES; ++page) {
+		renderer->vramChanged[page] = renderer->vramChanged[page] != 0;
+	}
+	renderer->palette32Stale = 0xFFFFFFFF;
 }
 
 // The calls the machine makes, each made on the second picture's renderer too when there is one.
