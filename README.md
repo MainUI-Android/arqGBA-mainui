@@ -404,6 +404,14 @@ Select on a controller without one):
 Controls' Quit Twice and Quit Hold change how Quit works. The game still gets a quick Hotkey + Start,
 for games that use Select + Start.
 
+For anyone used to RetroArch without a hotkey button, Controls > Controller's Hotkey can be None
+(left or right on its row switches between Auto and None). Each action then has a button of its own,
+pressed alone. These are kept apart from the Hotkey's, so the game's buttons stay the game's: only
+Menu has one at first, Home, which no console has, and the others are bound on the same page. An
+action bound to one of the game's buttons takes that button from the game, Quit included, and its row
+says "taken from the game". On a controller without Home, choosing None asks for Menu's button first,
+so the menu can still be opened.
+
 While the game is paused, fast-forwarding or rewinding, a symbol shows at the top right.
 
 A controller's face buttons go by position, as RetroArch's RetroPad and a Game Boy have them: A on
