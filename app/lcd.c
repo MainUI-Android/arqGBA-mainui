@@ -186,15 +186,28 @@ static void tellScreenSize(void) {
 	}
 }
 
+// LCD Ghosting and Interlaced Rows alone go to the core, which draws them on the CPU for a fraction of
+// a millisecond: on the GPU they'd cost a switch to its own context and back every frame, a few
+// milliseconds on a tiled GPU however little is drawn (a Pi 5 went from 420 to 95 FPS unpaced).
+static void fadeOnCore(bool alone) {
+	if (alone != libretroLcdFadeAlone) {
+		libretroLcdFadeAlone = alone;
+		optionsChanged = true;
+	}
+}
+
 void lcdPictureDraw(SDL_Rect to) {
 	tellScreenSize();
 	if (gpuOn()) {
 		struct LcdGlLook look;
 		fillLook(&look, to);
-		if ((look.ghosting || look.interlaced || look.gaps || look.subpixels || look.shadowScale) && lcdGlDraw(to, &look)) {
+		bool const others = look.gaps || look.subpixels || look.shadowScale;
+		fadeOnCore(!others);
+		if (others && lcdGlDraw(to, &look)) {
 			return;
 		}
 	} else {
+		fadeOnCore(false);
 		followTilt(false);
 	}
 	drawPicture(to);

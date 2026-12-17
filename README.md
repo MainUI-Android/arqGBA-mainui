@@ -317,10 +317,13 @@ and fade out towards 1x, where a gap is under a pixel wide.
 
 The standalone frontend draws the same effects on the GPU itself, with the same shaders. Its LCD
 Effects setting, in place of the core's LCD Effects, is Off, CPU (the core draws every effect), GPU (the
-app draws every effect) or GPU Fast (the `-fast` presets' shaders, without subpixels or the pixel
-shadow), never some of each, and each effect keeps its setting. On the GPU, LCD
-Ghosting moves on once for each picture the core sends, and Pixel Gaps and the pixel shadow are set
-with the other LCD effects in Core > Video. The GPU needs SDL's GL or GLES renderer; with its
+app draws the effects) or GPU Fast (the `-fast` presets' shaders, without subpixels or the pixel
+shadow), and each effect keeps its setting. LCD Ghosting and Interlaced Rows on their own are left
+to the core even on the GPU: it draws them on the CPU for a fraction of a millisecond, where the
+GPU's own pass costs a few milliseconds a frame on a handheld's GPU. With Pixel Gaps, LCD Subpixels
+or the pixel shadow on as well, the GPU draws them all, and LCD Ghosting moves on once for each
+picture the core sends. Pixel Gaps and the pixel shadow are set with the other LCD effects in
+Core > Video. The GPU needs SDL's GL or GLES renderer; with its
 software renderer, LCD Effects is Off or CPU.
 
 ## Building

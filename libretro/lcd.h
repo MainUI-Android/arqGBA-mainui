@@ -155,6 +155,10 @@ extern unsigned libretroLcdScreenWidth, libretroLcdScreenHeight;
 // makes its video again for one, which some systems' compositors refuse (it quits), so there a larger
 // LCD Scale or HD scale waits for the game to be started again.
 extern bool libretroAnySize;
+// Whether the core draws LCD Ghosting and Interlaced Rows with LCD Effects off (and only those): the
+// app's GPU effects hand them over when no other effect needs the GPU, so the GPU's context isn't
+// switched to on every frame. The options are read again once it changes.
+extern bool libretroLcdFadeAlone;
 // A buffer of pictures given to the frontend, which the core no longer draws into: freed once the
 // frontend has shown a newer picture. RetroArch keeps the last picture it showed, to show again under
 // its menu, and a frame it runs without showing (run-ahead, a netplay rollback) or a picture left out

@@ -1099,7 +1099,8 @@ static void readOptions(void) {
 	// LCD Effects off leaves each effect's setting as it is, and off.
 	bool const effects = optionIs(environment, "arq_gba_lcd_effects", "enabled");
 	static const struct OptionChoice ghostingChoices[] = { { "25", 1 }, { "half", 2 }, { "75", 3 }, { "enabled", 4 } };
-	ghosting = effects ? optionChoice(environment, "arq_gba_lcd_ghosting", ghostingChoices, COUNT(ghostingChoices), 0) : 0;
+	bool const fades = effects || libretroLcdFadeAlone;
+	ghosting = fades ? optionChoice(environment, "arq_gba_lcd_ghosting", ghostingChoices, COUNT(ghostingChoices), 0) : 0;
 	static const struct OptionChoice gridChoices[] = {
 		{ "2", 4 }, { "2.5", 5 }, { "3", 6 }, { "3.5", 7 }, { "4", 8 }, { "4.5", 9 }, { "5", 10 }, { "5.5", 11 }, { "6", 12 }, { "6.5", 13 }, { "7", 14 }, { "7.5", 15 }, { "8", 16 },
 	};
@@ -1153,7 +1154,7 @@ static void readOptions(void) {
 	gbContrast = contrast ? atoi(contrast) : 0;
 	gbColorCorrection = optionIs(environment, "arq_gba_gb_color_correction", "enabled");
 	gbColorPanel = optionIs(environment, "arq_gba_gb_advance_panel", "color");
-	interleaved = effects && optionIs(environment, "arq_gba_lcd_interleave", "enabled");
+	interleaved = fades && optionIs(environment, "arq_gba_lcd_interleave", "enabled");
 	for (int i = gameBoy ? playersHere - 1 : 0; i >= 0; --i) {
 		libretroGbSelect(i);
 		libretroGbSetContrast(gbContrast);
