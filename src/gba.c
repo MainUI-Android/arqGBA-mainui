@@ -141,6 +141,7 @@ struct GBA* gbaCreate(void) {
 		return NULL;
 	}
 	renderInit();
+	leanInit();
 	memoryInit(gba);
 	savedataInit(gba);
 	videoInit(gba);

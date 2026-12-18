@@ -8,14 +8,17 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-#include <time.h>
 
 #include "../src/gba.h"
 #include "gb.h"
+#include "linksession.h"
 
 // The link between two players' consoles in a netplay session, each running their own game: the
 // cable, or the Game Boy Advance Wireless Adapter. Three or four players link only with all their
 // consoles on one device (libretro.c), since waiting on several devices costs too much.
+//
+// The session is Arqulators' (libretro/linksession.h): who is on the cable, hello and roster, a player
+// leaving, saves passed between the players. The transfers on it, below, are arqGBA's own.
 //
 // The host keeps the cable: itself and the first player who joined with the same console.
 //
@@ -33,7 +36,7 @@
 // clock back to meet it.
 
 enum {
-	MAX_PEERS = 8,
+	MAX_PEERS = 8,  // the most other players a session takes
 	QUEUE = 16,
 	// How often a Game Boy Advance looks for transfers the other clocked, in cycles.
 	POLL_CYCLES = 4096,
@@ -53,53 +56,26 @@ static const int64_t TIMEOUT_NS = 3000000000LL;
 static const int64_t FOLLOW_WAIT_NS = 50000000LL;
 
 enum { CONSOLE_NONE, CONSOLE_GB, CONSOLE_GBA };
+// The packets of arqGBA's own; the session has 1 (hello), 2 (roster), 9 (gone) and 10 (save).
 enum {
-	MSG_HELLO = 1,
-	MSG_ROSTER,
-	MSG_REQUEST,
+	MSG_REQUEST = 3,
 	MSG_REPLY,
 	MSG_OFFER,
 	MSG_MODE,
 	MSG_GRANT,
 	MSG_RFU,
-	MSG_GONE,
-	MSG_SAVE,
 };
 // A request's mode: a Game Boy Advance serial mode, or a Game Boy transfer that took the other's
 // offered byte.
 enum { MODE_MULTI = 2, MODE_TOOK_OFFER = 0x80 };
 
 static retro_environment_t environment;
-static retro_netpacket_send_t sendPacket;
-static retro_netpacket_poll_receive_t pollPackets;
-static bool session;
-static uint16_t self;
 static int console;
 static struct GBA* gba;
 static bool wireless;
 
-// Saves passed between the players: this device's, sent a piece a frame, and the other's as it
-// arrives (the save, then its clock). The libretro core is told when the other player pairs, so it
-// can send its save, and when a save has arrived.
-enum { SAVE_PIECE = 4096, SAVE_MOST = 1 << 20 };
-static struct {
-	uint8_t* data;
-	uint32_t size;
-	uint32_t saveSize;
-	uint32_t done;
-	char game[256];
-} outgoing, incoming;
+// The libretro core is told when a save from the other player has arrived (the session passes them).
 static void (*saveArrived)(const char* game, const uint8_t* save, size_t saveSize, const uint8_t* rtc, size_t rtcSize);
-
-// The cable: this console and the other's, in the host's order, the host first.
-static uint16_t cable[2];
-static int cableCount;
-// The players the host knows, and the console each runs.
-static struct {
-	uint16_t id;
-	uint8_t console;
-} peers[MAX_PEERS];
-static int peerCount;
 
 static struct SioLink sioLink = { .players = 1 };
 static struct Event pollEvent;
@@ -197,42 +173,17 @@ static uint64_t get64(const uint8_t* from) {
 }
 
 static void send(const uint8_t* message, size_t size) {
-	if (session && sendPacket) {
-		sendPacket(RETRO_NETPACKET_RELIABLE | RETRO_NETPACKET_FLUSH_HINT, message, size, RETRO_NETPACKET_BROADCAST);
-	}
-}
-
-static int64_t now(void) {
-	struct timespec time;
-	clock_gettime(CLOCK_MONOTONIC, &time);
-	return time.tv_sec * 1000000000LL + time.tv_nsec;
-}
-
-// Reads the network until the condition holds, the session ends, or the time runs out. Returns
-// whether the condition holds.
-static bool waitUntil(bool (*ready)(void), int64_t limit) {
-	int64_t const start = now();
-	while (session && !ready() && now() - start < limit) {
-		if (pollPackets) {
-			pollPackets();
-		}
-		if (ready()) {
-			break;
-		}
-		struct timespec pause = { 0, 100000 };
-		nanosleep(&pause, NULL);
-	}
-	return ready();
+	arqLinkSessionSend(message, size);
 }
 
 // The cable.
 
 static bool onCable(void) {
-	return session && cableCount == 2 && (cable[0] == self || cable[1] == self);
+	return arqLinkSessionOnCable();
 }
 
 static bool isPartner(uint16_t id) {
-	return onCable() && id != self && (cable[0] == id || cable[1] == id);
+	return arqLinkSessionPartner(id);
 }
 
 static void tell(const char* text) {
@@ -249,7 +200,7 @@ static int64_t offCableSince;
 // Tells the player when the cable changes, and how it is timed when it connects.
 static void announce(void) {
 	static int shown = -1;
-	int const state = !session ? -1 : onCable() ? 2 : cableCount;
+	int const state = !arqLinkSessionOn() ? -1 : onCable() ? 2 : arqLinkSessionCableCount();
 	if (state == shown) {
 		return;
 	}
@@ -263,13 +214,13 @@ static void announce(void) {
 	if (state == 2 && noGameLoaded()) {
 		snprintf(text, sizeof(text), "Linked with the other device: Save Manager can send saves now");
 	} else if (state == 2) {
-		snprintf(text, sizeof(text), "%s: player %d of 2%s", port, cable[0] == self ? 1 : 2, timing);
+		snprintf(text, sizeof(text), "%s: player %d of 2%s", port, arqLinkSessionCable(0) == arqLinkSessionSelf() ? 1 : 2, timing);
 	} else if (shown == 2 && noGameLoaded()) {
 		snprintf(text, sizeof(text), "The other device left");
 	} else if (shown == 2) {
 		snprintf(text, sizeof(text), "%s: the other player left", port);
 	} else {
-		offCableSince = state == 1 && self != cable[0] ? now() : 0;
+		offCableSince = state == 1 && arqLinkSessionSelf() != arqLinkSessionCable(0) ? arqLinkNow() : 0;
 		text[0] = '\0';
 	}
 	shown = state;
@@ -278,7 +229,7 @@ static void announce(void) {
 
 // Still off the host's cable two seconds on: the host plays another console, or the cable is taken.
 static void offCableLasted(void) {
-	if (offCableSince && now() - offCableSince > 2000000000LL) {
+	if (offCableSince && arqLinkNow() - offCableSince > 2000000000LL) {
 		offCableSince = 0;
 		tell(wireless ? "Wireless Adapter: the host is playing a different console, or the link is taken"
 		              : "Link cable: the host is playing a different console, or the link is taken");
@@ -298,7 +249,7 @@ static void cableChanged(void) {
 	announce();
 	setReady(onCable() && otherMulti);
 	int const players = onCable() ? 2 : 1;
-	int const id = onCable() && cable[1] == self ? 1 : 0;
+	int const id = onCable() && arqLinkSessionCable(1) == arqLinkSessionSelf() ? 1 : 0;
 	if (!gba || (sioLink.players == players && sioLink.id == id && gba->sio.link == (wireless ? NULL : &sioLink))) {
 		return;
 	}
@@ -307,39 +258,11 @@ static void cableChanged(void) {
 	sioAttach(gba, wireless ? NULL : &sioLink);
 }
 
-// The host's cable: itself and the first player who joined with the same console.
-static void hostRebuild(void) {
-	cableCount = 0;
-	if (console != CONSOLE_NONE) {
-		cable[cableCount++] = self;
-		for (int i = 0; i < peerCount && cableCount < 2; ++i) {
-			if (peers[i].console == console) {
-				cable[cableCount++] = peers[i].id;
-			}
-		}
-	}
-	uint8_t message[6] = { MSG_ROSTER, (uint8_t) cableCount };
-	for (int i = 0; i < cableCount; ++i) {
-		put16(message + 2 + 2 * i, cable[i]);
-	}
-	send(message, 2 + 2 * cableCount);
-	cableChanged();
-}
-
-static void hello(void) {
-	if (self == 0) {
-		hostRebuild();
-	} else {
-		uint8_t message[2] = { MSG_HELLO, (uint8_t) console };
-		send(message, sizeof(message));
-	}
-}
-
 // The SD line: each console tells the other when it starts or stops leaving it high, and again
 // every so often for a player who joined since.
 static void tellMode(bool again) {
 	bool const multi = gba && sioSdHigh(gba);
-	if (session && (multi != ownMulti || !ownMultiTold || again)) {
+	if (arqLinkSessionOn() && (multi != ownMulti || !ownMultiTold || again)) {
 		ownMulti = multi;
 		ownMultiTold = true;
 		uint8_t const message[2] = { MSG_MODE, multi };
@@ -366,7 +289,7 @@ static bool exactOn(void) {
 }
 
 static bool leading(void) {
-	return exact.leader == self;
+	return exact.leader == arqLinkSessionSelf();
 }
 
 // The console's own clock: a Game Boy Advance's cycles, or a Game Boy's samples.
@@ -534,7 +457,7 @@ static void takeRequests(void) {
 static bool arrive(void) {
 	takeRequests();
 	if (!mayRunOn()) {
-		waitUntil(mayRunOn, FOLLOW_WAIT_NS);
+		arqLinkSessionWait(mayRunOn, FOLLOW_WAIT_NS);
 		takeRequests();
 	}
 	return mayRunOn();
@@ -569,7 +492,7 @@ static void requestStart(int mode, uint32_t out, uint64_t start, uint64_t end) {
 		send(message, 8);
 		return;
 	}
-	exact.leader = self;
+	exact.leader = arqLinkSessionSelf();
 	align(0);
 	put64(message + 8, start);
 	put64(message + 16, end);
@@ -583,7 +506,7 @@ static bool ownAnswered(void) {
 
 // The transfer this console clocked ends: the other's answer, waited for if it hasn't come.
 static uint32_t requestEnd(void) {
-	waitUntil(ownAnswered, TIMEOUT_NS);
+	arqLinkSessionWait(ownAnswered, TIMEOUT_NS);
 	own.waiting = false;
 	return own.in;
 }
@@ -639,9 +562,7 @@ static void heardRequest(uint16_t from, const uint8_t* message, size_t size) {
 }
 
 static void poll(void) {
-	if (pollPackets) {
-		pollPackets();
-	}
+	arqLinkSessionPoll();
 	takeRequests();
 }
 
@@ -654,9 +575,7 @@ static void gbaLook(void) {
 static void pollEventRun(struct GBA* machine, void* context, uint32_t late) {
 	(void) context;
 	(void) late;
-	if (pollPackets) {
-		pollPackets();
-	}
+	arqLinkSessionPoll();
 	gbaLook();
 	if (onCable()) {
 		timingSchedule(machine, &pollEvent, POLL_CYCLES);
@@ -680,98 +599,10 @@ static void offerByte(void) {
 	send(message, sizeof(message));
 }
 
-// The netplay session.
+// The netplay session (Arqulators' libretro/linksession.h) hands on arqGBA's own packets.
 
-// A save going to the other player: the next piece. Each piece names where it goes in the whole,
-// the whole's size, where the clock starts and the game.
-static void sendSavePiece(void) {
-	if (!outgoing.data || !onCable()) {
-		return;
-	}
-	size_t const nameLength = strlen(outgoing.game);
-	uint32_t const length = outgoing.size - outgoing.done < SAVE_PIECE ? outgoing.size - outgoing.done : SAVE_PIECE;
-	uint8_t message[14 + 255 + SAVE_PIECE] = { MSG_SAVE };
-	put32(message + 1, outgoing.done);
-	put32(message + 5, outgoing.size);
-	put32(message + 9, outgoing.saveSize);
-	message[13] = nameLength;
-	memcpy(message + 14, outgoing.game, nameLength);
-	memcpy(message + 14 + nameLength, outgoing.data + outgoing.done, length);
-	send(message, 14 + nameLength + length);
-	outgoing.done += length;
-	if (outgoing.done == outgoing.size) {
-		free(outgoing.data);
-		outgoing.data = NULL;
-	}
-}
-
-// A piece of the other player's save. Pieces come in order; the first starts a new save.
-static void receiveSavePiece(const uint8_t* message, size_t size) {
-	if (size < 14 || size < 14u + message[13]) {
-		return;
-	}
-	uint32_t const offset = get32(message + 1);
-	uint32_t const total = get32(message + 5);
-	uint32_t const saveSize = get32(message + 9);
-	size_t const nameLength = message[13];
-	size_t const length = size - 14 - nameLength;
-	if (offset == 0) {
-		free(incoming.data);
-		incoming.data = total && total <= SAVE_MOST && saveSize <= total ? malloc(total) : NULL;
-		incoming.size = total;
-		incoming.saveSize = saveSize;
-		incoming.done = 0;
-		snprintf(incoming.game, sizeof(incoming.game), "%.*s", (int) nameLength, (const char*) message + 14);
-	}
-	if (!incoming.data || offset != incoming.done || total != incoming.size || length > total - offset) {
-		return;
-	}
-	memcpy(incoming.data + offset, message + 14 + nameLength, length);
-	incoming.done += length;
-	if (incoming.done == incoming.size) {
-		if (saveArrived) {
-			saveArrived(incoming.game, incoming.data, incoming.saveSize, incoming.data + incoming.saveSize, incoming.size - incoming.saveSize);
-		}
-		free(incoming.data);
-		incoming.data = NULL;
-	}
-}
-
-// The host hears which console a player runs.
-static void heardHello(uint16_t from, int theirConsole) {
-	int i = 0;
-	while (i < peerCount && peers[i].id != from) {
-		++i;
-	}
-	if (i == peerCount && peerCount < MAX_PEERS) {
-		peers[peerCount++].id = from;
-	}
-	if (i < peerCount) {
-		peers[i].console = theirConsole;
-		hostRebuild();
-	}
-}
-
-static void receive(const void* buffer, size_t size, uint16_t from) {
-	const uint8_t* message = buffer;
-	if (size < 2) {
-		return;
-	}
+static void packet(const uint8_t* message, size_t size, uint16_t from) {
 	switch (message[0]) {
-	case MSG_HELLO:
-		if (self == 0) {
-			heardHello(from, message[1]);
-		}
-		break;
-	case MSG_ROSTER:
-		if (from == 0 && message[1] <= 2 && size >= 2u + 2u * message[1]) {
-			cableCount = message[1];
-			for (int i = 0; i < cableCount; ++i) {
-				cable[i] = get16(message + 2 + 2 * i);
-			}
-			cableChanged();
-		}
-		break;
 	case MSG_REQUEST:
 		if (size >= 8 && isPartner(from)) {
 			heardRequest(from, message, size);
@@ -806,16 +637,13 @@ static void receive(const void* buffer, size_t size, uint16_t from) {
 			rfuReceive(gba, from, message + 1, size - 1);
 		}
 		break;
-	case MSG_GONE:
-		if (from == 0 && size >= 3 && gba) {
-			rfuPeerGone(gba, get16(message + 1));
-		}
-		break;
-	case MSG_SAVE:
-		if (isPartner(from)) {
-			receiveSavePiece(message, size);
-		}
-		break;
+	}
+}
+
+// A player left: the Wireless Adapter forgets them
+static void gone(int id) {
+	if (gba) {
+		rfuPeerGone(gba, id);
 	}
 }
 
@@ -830,12 +658,9 @@ static void resetExact(void) {
 	exact.wanted = wanted;
 }
 
-static void start(uint16_t id, retro_netpacket_send_t sendFunction, retro_netpacket_poll_receive_t pollFunction) {
-	sendPacket = sendFunction;
-	pollPackets = pollFunction;
-	session = true;
-	self = id;
-	air.self = id;
+// The session started: nothing on the cable yet
+static void started(void) {
+	air.self = arqLinkSessionSelf();
 	nextSeq = 0;
 	taken = 0;
 	offer.sent = false;
@@ -843,69 +668,42 @@ static void start(uint16_t id, retro_netpacket_send_t sendFunction, retro_netpac
 	resetExact();
 	otherMulti = false;
 	ownMultiTold = false;
-	peerCount = 0;
 	requestCount = 0;
 	own.waiting = false;
-	hello();
 }
 
-static void stop(void) {
-	free(outgoing.data);
-	free(incoming.data);
-	outgoing.data = incoming.data = NULL;
-	session = false;
-	sendPacket = NULL;
-	pollPackets = NULL;
-	cableCount = 0;
+static void stopped(void) {
 	requestCount = 0;
 	own.waiting = false;
 	resetExact();
 	if (gba) {
 		rfuPeerGone(gba, -1);
 	}
-	cableChanged();
 }
 
-// Every frame a piece of a save being sent; every half second the host repeats the cable and a
-// client not on it says hello again, since a packet sent while a player is still joining can be lost.
-static void sessionPoll(void) {
-	static unsigned frames;
-	if (session) {
-		sendSavePiece();
-		offCableLasted();
-	}
-	if (!session || ++frames % 30) {
-		return;
-	}
-	if (self == 0) {
-		hostRebuild();
-	} else if (!onCable()) {
-		hello();
-	}
+// Every half second the SD line is told again, for a player who joined since
+static void halfSecond(void) {
 	tellMode(true);
 }
 
-static bool connected(uint16_t id) {
-	(void) id;
-	return peerCount < MAX_PEERS;
-}
-
-static void disconnected(uint16_t id) {
-	for (int i = 0; i < peerCount; ++i) {
-		if (peers[i].id == id) {
-			memmove(&peers[i], &peers[i + 1], (peerCount - i - 1) * sizeof(peers[0]));
-			--peerCount;
-			uint8_t message[3] = { MSG_GONE };
-			put16(message + 1, id);
-			send(message, sizeof(message));
-			if (gba) {
-				rfuPeerGone(gba, id);
-			}
-			hostRebuild();
-			return;
-		}
+static void savePassed(const char* game, const uint8_t* save, size_t saveSize, const uint8_t* rtc, size_t rtcSize) {
+	if (saveArrived) {
+		saveArrived(game, save, saveSize, rtc, rtcSize);
 	}
 }
+
+static const struct ArqLinkSession netplay = {
+	.protocol = "arqGBA link 3",
+	.players = MAX_PEERS,
+	.started = started,
+	.stopped = stopped,
+	.cableChanged = cableChanged,
+	.packet = packet,
+	.gone = gone,
+	.frame = offCableLasted,
+	.halfSecond = halfSecond,
+	.saveArrived = savePassed,
+};
 
 // What the libretro core asks of the link.
 
@@ -928,9 +726,7 @@ static bool gbExact;
 static void consoleChanged(int kind) {
 	console = kind;
 	setExact(kind == CONSOLE_GBA || (kind == CONSOLE_GB && gbExact));
-	if (session) {
-		hello();
-	}
+	arqLinkSessionSetKind((uint8_t) kind);
 }
 
 void linkSetGba(struct GBA* machine) {
@@ -954,23 +750,7 @@ void linkSetWireless(bool on) {
 }
 
 bool linkSendSave(const char* game, const void* save, size_t saveSize, const void* rtc, size_t rtcSize) {
-	if (!onCable() || !saveSize || saveSize + rtcSize > SAVE_MOST) {
-		return false;
-	}
-	free(outgoing.data);
-	outgoing.data = malloc(saveSize + rtcSize);
-	if (!outgoing.data) {
-		return false;
-	}
-	memcpy(outgoing.data, save, saveSize);
-	if (rtcSize) {
-		memcpy(outgoing.data + saveSize, rtc, rtcSize);
-	}
-	outgoing.size = saveSize + rtcSize;
-	outgoing.saveSize = saveSize;
-	outgoing.done = 0;
-	snprintf(outgoing.game, sizeof(outgoing.game), "%.255s", game);
-	return true;
+	return arqLinkSessionSendSave(game, save, saveSize, rtc, rtcSize);
 }
 
 void linkSetSaveHook(void (*arrived)(const char*, const uint8_t*, size_t, const uint8_t*, size_t)) {
@@ -978,10 +758,7 @@ void linkSetSaveHook(void (*arrived)(const char*, const uint8_t*, size_t, const 
 }
 
 void linkSetNetplay(bool on) {
-	static const struct retro_netpacket_callback callbacks = {
-		start, receive, stop, sessionPoll, connected, disconnected, "arqGBA link 3",
-	};
-	environment(RETRO_ENVIRONMENT_SET_NETPACKET_INTERFACE, on ? (void*) &callbacks : NULL);
+	arqLinkSessionOffer(environment, on ? &netplay : NULL);
 }
 
 void linkSetGbExact(bool on) {
@@ -1001,11 +778,11 @@ const struct RfuAir* linkAir(void) {
 }
 
 bool linkSession(void) {
-	return session;
+	return arqLinkSessionOn();
 }
 
 bool linkHosting(void) {
-	return session && self == 0;
+	return arqLinkSessionHosting();
 }
 
 bool linkExactOn(void) {
@@ -1055,7 +832,7 @@ void linkGbClocking(int out, long left, long length) {
 }
 
 void linkGbPoll(void) {
-	if (session) {
+	if (arqLinkSessionOn()) {
 		poll();
 		grant();
 		if (linkGbConnected() && !exactOn()) {

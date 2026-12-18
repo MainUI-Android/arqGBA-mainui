@@ -1128,7 +1128,14 @@ static LeanHandler thumbHandler(int i) {
 	}
 }
 
-static void fillTables(void) {
+// The tables are filled as a machine is made (gbaCreate), on the thread that loads the game, before any
+// console runs. Filled on first use instead, two of Together's consoles starting on two threads could
+// meet halfway: one found the first entry filled while the other was still filling, and called an
+// entry still empty.
+void leanInit(void) {
+	if (armTable[0]) {
+		return;
+	}
 	for (int i = 0; i < 4096; ++i) {
 		armTable[i] = armHandler(i);
 	}
@@ -1168,9 +1175,6 @@ static inline void leanOne(struct GBA* gba) {
 // An instruction compiled code leaves to the CPU, with its fetch counted and its condition passed:
 // an ARM one at address, or a Thumb one at address - 1. As step.c's stepExecute() runs it.
 void leanExecute(struct GBA* gba, uint32_t opcode, uint32_t address) {
-	if (!armTable[0]) {
-		fillTables();
-	}
 	if (address & 1) {
 		thumbTable[(opcode >> 6) & 0x3FF](gba, opcode, address & ~1u);
 	} else {
@@ -1179,17 +1183,11 @@ void leanExecute(struct GBA* gba, uint32_t opcode, uint32_t address) {
 }
 
 void leanStep(struct GBA* gba) {
-	if (!armTable[0]) {
-		fillTables();
-	}
 	leanOne(gba);
 }
 
 // Instructions until the frame ends, something asks for control back or the CPU halts.
 void leanRun(struct GBA* gba) {
-	if (!armTable[0]) {
-		fillTables();
-	}
 	struct CPU* cpu = &gba->cpu;
 	uint32_t const frame = gba->video.frameCounter;
 	while (gba->video.frameCounter == frame && !gba->returnRequested && !cpu->halted) {

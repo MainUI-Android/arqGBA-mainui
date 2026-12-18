@@ -997,6 +997,7 @@ void processEvents(struct GBA*);
 // step.c: the exact CPU, used for the instructions around events.
 void stepReset(struct GBA*);
 void stepInstruction(struct GBA*);
+void leanInit(void);
 void leanStep(struct GBA*);
 void leanExecute(struct GBA*, uint32_t opcode, uint32_t address);
 void leanRun(struct GBA*);
