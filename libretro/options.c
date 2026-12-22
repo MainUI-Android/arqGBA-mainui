@@ -123,9 +123,10 @@ static struct retro_core_option_v2_definition optionDefinitions[] = {
 	  NULL, "system",
 	  { { "spanish", "Spanish (Super QuiQue)" }, { "german", "German (Super Junior)" }, { NULL, NULL } }, "spanish" },
 	{ "arq_gba_clock_source", "Clock Source", "Source",
-	  "Real Time: the device's clock. Game Time: a clock of the game's own that runs only while the game runs.",
+	  "Real Time: the device's clock. Game Time: a clock of the game's own that runs only while the game runs. "
+	  "Fixed Start: Game Time, but from noon on January 1, 2020 each time the game is loaded, so repeated runs match.",
 	  NULL, "system_clock",
-	  { { "real", "Real Time" }, { "game", "Game Time" }, { NULL, NULL } }, "real" },
+	  { { "real", "Real Time" }, { "game", "Game Time" }, { "fixed", "Fixed Start" }, { NULL, NULL } }, "real" },
 	{ "arq_gba_clock_speed", "Clock Speed", "Speed",
 	  "How fast Game Time runs compared to the console's own time.",
 	  NULL, "system_clock",
@@ -563,7 +564,7 @@ bool showOptions(void) {
 	bool const scaled = effects && !optionIs(environment, "arq_gba_lcd_grid", "disabled");
 	enum LibretroGbClock const gbClock = gameBoy ? libretroGbClock() : LIBRETRO_GB_NO_CLOCK;
 	bool const clock = devices & HW_RTC || gbClock;
-	bool const gameTime = optionIs(environment, "arq_gba_clock_source", "game");
+	bool const gameTime = optionIs(environment, "arq_gba_clock_source", "game") || optionIs(environment, "arq_gba_clock_source", "fixed");
 	bool const layers = optionIs(environment, "arq_gba_layer_selection", "enabled");
 	bool const channels = optionIs(environment, "arq_gba_channel_selection", "enabled");
 	const struct {

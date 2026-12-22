@@ -61,18 +61,28 @@ static unsigned bcd(unsigned value) {
 	return counter;
 }
 
+// The date and time a clock shows: in the zone the frontend keeps with its time, or else the host's.
+static void dateAt(const struct Gpio* hw, time_t t, struct tm* date) {
+	if (hw->rtc.kept && hw->rtc.zone) {
+		t += (hw->rtc.zone - GPIO_ZONE) * 60;
+		gmtime_r(&t, date);
+	} else {
+		localtime_r(&t, date);
+	}
+}
+
 // Latches the time into the clock's registers: the frontend's, or else the host's.
 static void rtcUpdateClock(struct GBA* gba) {
 	struct Gpio* hw = &gba->gpio;
 	time_t t = hw->rtc.kept ? (time_t) (hw->rtc.kept >> 24) : hw->clock ? (time_t) hw->clock(hw->clockContext) : time(NULL);
 	hw->rtc.lastLatch = t;
 	struct tm date;
-	localtime_r(&t, &date);
+	dateAt(hw, t, &date);
 	// The chip counts from 2000 to 2099. A host clock never set counts from 1970, so a time before
 	// 2000 counts on from 2000 instead; a time after 2099 stays at its last second.
 	if (date.tm_year < 100) {
 		t += 946684800;
-		localtime_r(&t, &date);
+		dateAt(hw, t, &date);
 	}
 	if (date.tm_year < 100) {
 		date = (struct tm) { .tm_year = 100, .tm_mday = 1, .tm_wday = 6 };
@@ -90,7 +100,7 @@ static void rtcUpdateClock(struct GBA* gba) {
 
 // After a state is loaded: the clock's bit within its byte, which is shifted by, and its bytes left
 // of a date or time, which rtcOutput reads time[7 - bytesRemaining] by: 1 to 7 for the date and
-// time, 1 to 3 for the time alone, as rtcBeginCommand and the byte count keep them.
+// time, 1 to 3 for the time alone, as rtcBeginCommand and the byte count keep them; and the zone.
 __attribute__((cold)) void gpioLoaded(struct GBA* gba) {
 	struct Gpio* hw = &gba->gpio;
 	if (hw->rtc.bitsRead < 0 || hw->rtc.bitsRead > 7) {
@@ -99,6 +109,10 @@ __attribute__((cold)) void gpioLoaded(struct GBA* gba) {
 	int const bytes = RTC_BYTES[rtcCommand(hw->rtc.command)];
 	if (bytes > 1 && (hw->rtc.bytesRemaining < 1 || hw->rtc.bytesRemaining > bytes)) {
 		hw->rtc.bytesRemaining = bytes;
+	}
+	// A zone is at most a day either way of UTC.
+	if (hw->rtc.zone < GPIO_ZONE - 24 * 60 || hw->rtc.zone > GPIO_ZONE + 24 * 60) {
+		hw->rtc.zone = 0;
 	}
 }
 

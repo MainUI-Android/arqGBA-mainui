@@ -459,6 +459,9 @@ struct Gpio {
 		bool sioOutput;
 		uint8_t control;
 		uint8_t time[7];
+		// The kept time's zone: minutes ahead of UTC, plus GPIO_ZONE; 0 for the host's. States from
+		// before it have 0 here.
+		int16_t zone;
 		int64_t lastLatch;
 		// The time when the frontend keeps the clock, in 1/16777216 seconds since 1970 (console
 		// cycles); 0 for the host's.
@@ -1280,6 +1283,8 @@ enum {
 	HW_EREADER = 128,
 	HW_NO_OVERRIDE = 0x8000,
 };
+// Added to a clock's zone, so that UTC isn't 0.
+enum { GPIO_ZONE = 0x4000 };
 void gpioSetDevices(struct GBA*, int devices);
 void gpioReset(struct GBA*);
 void gpioLoaded(struct GBA*);

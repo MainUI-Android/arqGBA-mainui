@@ -483,24 +483,6 @@ static bool fallsThrough(const struct Compiler* c, int index) {
 	return index + 1 < c->count && !isTerminator(&c->insts[index]);
 }
 
-// What any of a rewritten word's forms read.
-static uint8_t polyReads(const struct Inst* in) {
-	uint8_t reads = 0;
-	for (int i = 0; i < in->poly->count; ++i) {
-		reads |= flagReads(&in->poly->forms[i]);
-	}
-	return reads;
-}
-
-// The flags every form of a rewritten instruction writes.
-static uint8_t polyWrites(const struct Inst* in) {
-	uint8_t writes = F_ALL;
-	for (int i = 0; i < in->poly->count; ++i) {
-		writes &= flagWrites(&in->poly->forms[i]);
-	}
-	return writes;
-}
-
 // A pass over the block before emitting: works out which flags are live after each instruction, so
 // only those are computed, and where the state has to be complete.
 static void analyze(struct Compiler* c) {
@@ -515,8 +497,8 @@ static void analyze(struct Compiler* c) {
 		uint8_t reads = flagReads(in);
 		uint8_t writes = flagWrites(in);
 		if (in->poly) {
-			reads = polyReads(in);
-			writes = polyWrites(in);
+			// By the time it runs it may hold a form it wasn't compiled for, which reads any of them.
+			reads = F_ALL;
 		}
 		live = reads | (live & ~writes);
 		if (c->checkpoint[i]) {

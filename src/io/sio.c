@@ -354,10 +354,7 @@ void sioWrite(struct GBA* gba, uint32_t address, uint16_t value) {
 		gba->io[IO(REG_JOYCNT)] = (joycnt & ~(value & 0x0007) & ~0x0040) | (value & 0x0040);
 		break;
 	}
-	case REG_JOY_RECV_LO:
-	case REG_JOY_RECV_HI:
-		gba->io[address >> 1] = value;
-		break;
+	// JOY_RECV isn't here: it holds what the GameCube sent, and a write leaves it as it is.
 	case REG_JOY_TRANS_LO:
 	case REG_JOY_TRANS_HI:
 		gba->io[address >> 1] = value;

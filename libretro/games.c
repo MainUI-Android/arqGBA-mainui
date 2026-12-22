@@ -119,7 +119,7 @@ static int likeness(const char* name, char loaded[MAX_WORDS][WORD_SIZE], int loa
 	bool same = count == loadedCount;
 	int shared = 0;
 	for (int i = 0; i < count; ++i) {
-		same &= !strcmp(theirs[i], loaded[i]);
+		same = same && !strcmp(theirs[i], loaded[i]);
 		if (filler(theirs[i])) {
 			continue;
 		}

@@ -18,6 +18,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <time.h>
 
 #define COUNT(array) (sizeof(array) / sizeof((array)[0]))
 
@@ -235,6 +236,10 @@ void readClockOptions(bool act);
 void clockFrame(void);
 void* clockMemory(int player, size_t* size);
 void clockForget(void);
+// A state about to be made, and one just loaded; and the seconds the device's zone is ahead of UTC.
+void clockSaving(void);
+void clockLoaded(void);
+long clockLocalOffset(time_t now);
 
 // lcd.c: LCD Ghosting (0 off, then 1 to 4 quarters) and Interlaced Rows; LCD Scale in halves (2 when
 // off), whether it draws Pixel Gaps, and the pixel shadow's way (0 none, then up and on clockwise);

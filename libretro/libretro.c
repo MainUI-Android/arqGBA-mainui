@@ -5737,6 +5737,7 @@ size_t retro_serialize_size(void) {
 
 bool retro_serialize(void* data, size_t size) {
 	checkNetplay();
+	clockSaving();
 	if (size < retro_serialize_size() || !saveConsoles(data, consolesStateSize())) {
 		return false;
 	}
@@ -5806,6 +5807,7 @@ bool retro_unserialize(const void* data, size_t size) {
 	if (!(tagged || (size == consolesStateSize() && !togetherRunning())) || !loadConsoles(data, consolesStateSize())) {
 		return false;
 	}
+	clockLoaded();
 	// In netplay the CPU Clock is the host's, as every device must run the same machine
 	if (byNetplay && size >= controlled + sizeof(restartHeld) + sizeof(struct SharedControls)) {
 		struct SharedControls shared;
