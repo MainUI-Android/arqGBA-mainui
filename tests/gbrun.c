@@ -94,6 +94,10 @@ int main(int argc, char** argv) {
 		gbStall(&gb, 971616);
 	}
 	gb.serialOut = serialOut;
+	// JIT=1: on the recompiler (ARQ_GB_CHECK=1 then checks it against the interpreter).
+	if (getenv("JIT") && !gbJitInit(&gb)) {
+		fprintf(stderr, "no recompiler\n");
+	}
 	// CHEAT=program: a cheat cartridge in front of the game (NOGAME=1: with nothing on top).
 	static struct GBCheatCart cheat;
 	if (getenv("CHEAT")) {
