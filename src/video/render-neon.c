@@ -872,9 +872,10 @@ void renderSpriteRunSimd(struct GBA* gba, const struct SpriteRun* run) {
 	int rowY = yAccum >> 8;
 	bool rowTable = run->transformed && !run->c && run->width <= 64 && !(rowY & ~(run->height - 1));
 	if (rowTable) {
-		uint8_t texels[64] = { 0 };
-		uint8_t low[64] = { 0 };
-		uint8_t high[64] = { 0 };
+		// clang's vld1q_u8_x4 on 32-bit ARM is a load that faults on an address not 32-byte aligned.
+		_Alignas(32) uint8_t texels[64] = { 0 };
+		_Alignas(32) uint8_t low[64] = { 0 };
+		_Alignas(32) uint8_t high[64] = { 0 };
 		spriteRow(gba, run, rowY, texels, low, high);
 		uint8x16x4_t rowTexels = vld1q_u8_x4(texels);
 		uint8x16x4_t rowLow = vld1q_u8_x4(low);
