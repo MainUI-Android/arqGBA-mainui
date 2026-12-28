@@ -107,6 +107,16 @@ static bool fileExists(const char* path) {
 	return f != NULL;
 }
 
+// A 256-byte MBC2 save has its 512 half-bytes two to a byte, the first in the low half. Unpacked in
+// place, from its end.
+static void unpackMbc2(uint8_t* save) {
+	for (int i = 0xFF; i >= 0; --i) {
+		uint8_t const b = save[i];
+		save[i * 2 + 1] = b >> 4;
+		save[i * 2] = b & 0xF;
+	}
+}
+
 // Reads a file into memory, as much as fits; returns whether there was a file.
 bool readFileInto(const char* path, void* data, size_t size) {
 	FILE* f = data && size ? fopen(path, "rb") : NULL;
@@ -115,6 +125,9 @@ bool readFileInto(const char* path, void* data, size_t size) {
 	}
 	size_t read = fread(data, 1, size, f);
 	fclose(f);
+	if (gameBoy && size == 0x200 && read == 0x100) {  // (only an MBC2's save is 512 bytes)
+		unpackMbc2(data);
+	}
 	return read > 0;
 }
 
@@ -338,6 +351,9 @@ static bool newerFile(const char* a, const char* b) {
 // Player 1's save when RetroArch keeps it in its folder but arqGBA/Player 1 has a newer one, which
 // takes its place on the first frame, after RetroArch has read its own.
 static bool playerOneNewer;
+// The save RetroArch reads for itself, looked at on the first frame: it copies an MBC2's 256-byte one over
+// the first half of the memory, which is then unpacked.
+static char playerOneRetroArch[SAVE_PATH_SIZE];
 static char playerOneFile[SAVE_PATH_SIZE];
 static char playerOneRtc[SAVE_PATH_SIZE];
 
@@ -345,6 +361,7 @@ static char playerOneRtc[SAVE_PATH_SIZE];
 // RetroArch. The newer of the two files is read, so changing the option keeps the latest save.
 void readPlayerOneSave(void) {
 	playerOneNewer = false;
+	*playerOneRetroArch = '\0';
 	if (pairFile) {
 		return;
 	}
@@ -359,10 +376,29 @@ void readPlayerOneSave(void) {
 		keptSaves[0].hash ^= older;
 	} else {
 		playerOneNewer = newerFile(playerOneFile, retroArchFile);
+		snprintf(playerOneRetroArch, sizeof(playerOneRetroArch), "%s", retroArchFile);
 	}
 }
 
+// Only when the memory holds that file as it is: a frontend may keep the save somewhere else.
+static void unpackRetroArchMbc2(void) {
+	size_t size;
+	uint8_t* save = saveMemory(0, &size);
+	FILE* f = gameBoy && save && size == 0x200 ? fopen(playerOneRetroArch, "rb") : NULL;
+	if (f) {
+		uint8_t packed[0x101];
+		if (fread(packed, 1, sizeof(packed), f) == 0x100 && !memcmp(save, packed, 0x100)) {
+			unpackMbc2(save);
+		}
+		fclose(f);
+	}
+	*playerOneRetroArch = '\0';
+}
+
 void readNewerPlayerOne(void) {
+	if (*playerOneRetroArch) {
+		unpackRetroArchMbc2();
+	}
 	if (!playerOneNewer) {
 		return;
 	}
