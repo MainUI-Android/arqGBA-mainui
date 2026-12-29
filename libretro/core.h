@@ -181,6 +181,10 @@ bool retroArchSaves(void);
 // RetroArch wrote it.
 void readPlayerOneSave(void);
 void readNewerPlayerOne(void);
+// The frontend's save directory, kept from the game's loading (rememberSaveDirectory) to its closing.
+const char* frontendSaveDirectory(void);
+void rememberSaveDirectory(void);
+void forgetSaveDirectory(void);
 void saveFilesFor(const char* game, char file[SAVE_PATH_SIZE], char rtcFile[SAVE_PATH_SIZE]);
 // The times of games' saves where saveFilesFor finds them, each folder listed once (savefiles.h).
 struct SaveTimes* gameSaveTimes(void);

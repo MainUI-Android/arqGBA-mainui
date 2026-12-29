@@ -80,14 +80,13 @@ static bool writePng(const char* path, const uint8_t* pixels, int rows) {
 
 // The save folder, or the game's own; the game's name without its folder or extension.
 static void printoutPath(char* out, size_t size) {
-	const char* folder = NULL;
-	environment(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &folder);
+	const char* folder = frontendSaveDirectory();
 	const char* slash = strrchr(firstPath, '/');
 	const char* name = slash ? slash + 1 : firstPath;
 	const char* dot = strrchr(name, '.');
 	int const nameLength = dot ? (int) (dot - name) : (int) strlen(name);
 	char gameFolder[PATH_SIZE];
-	if (!folder || !*folder) {
+	if (!*folder) {
 		snprintf(gameFolder, sizeof(gameFolder), "%.*s", slash ? (int) (slash - firstPath) : 1, slash ? firstPath : ".");
 		folder = gameFolder;
 	}

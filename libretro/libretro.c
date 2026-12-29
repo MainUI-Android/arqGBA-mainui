@@ -1319,9 +1319,8 @@ static void migrateBeside(const char* file) {
 // The file remembering each game's Player 2's Game: in the save directory, or beside player 1's
 // game.
 static void secondMemoryFile(char* out, size_t outSize) {
-	const char* saveDirectory = NULL;
-	environment(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &saveDirectory);
-	if (saveDirectory && *saveDirectory) {
+	const char* const saveDirectory = frontendSaveDirectory();
+	if (*saveDirectory) {
 		snprintf(out, outSize, "%s/arqGBA player 2 games.txt", saveDirectory);
 		migrateBeside(out);
 		return;
@@ -1915,9 +1914,8 @@ static bool readMegaDuckOptions(int kind, bool forceOn) {
 // Mega Duck Laptop Cartridge: the Mega Duck cartridges beside the laptop program, remembered for each
 // program as Player 2's Game is
 static void slotMemoryFile(char* out, size_t outSize) {
-	const char* saveDirectory = NULL;
-	environment(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &saveDirectory);
-	if (saveDirectory && *saveDirectory) {
+	const char* const saveDirectory = frontendSaveDirectory();
+	if (*saveDirectory) {
 		snprintf(out, outSize, "%s/arqGBA laptop cartridges.txt", saveDirectory);
 		migrateBeside(out);
 		return;
@@ -1990,9 +1988,8 @@ static const struct retro_game_info* replayGameGiven;
 // Before, the game on top was kept in this file, for every cheat cartridge; it's read for a
 // cartridge whose save doesn't say.
 static void replayMemoryFile(char* out, size_t outSize) {
-	const char* saveDirectory = NULL;
-	environment(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &saveDirectory);
-	if (saveDirectory && *saveDirectory) {
+	const char* const saveDirectory = frontendSaveDirectory();
+	if (*saveDirectory) {
 		snprintf(out, outSize, "%s/arqGBA action replay games.txt", saveDirectory);
 		return;
 	}
@@ -3759,6 +3756,7 @@ static bool loadGame(const struct retro_game_info* game) {
 }
 
 bool retro_load_game(const struct retro_game_info* game) {
+	rememberSaveDirectory();
 	if (!game) {
 		return loadGame(NULL);
 	}
@@ -3850,6 +3848,7 @@ bool retro_load_game_special(unsigned type, const struct retro_game_info* info, 
 	if (!info || count != 2) {
 		return false;
 	}
+	rememberSaveDirectory();
 	struct retro_game_info patched[2] = { info[0], info[1] };
 	void* data[2];
 	for (int i = 0; i < 2; ++i) {
@@ -3945,6 +3944,7 @@ void retro_unload_game(void) {
 	}
 	gba = NULL;
 	gbaTogether = false;
+	forgetSaveDirectory();
 }
 
 void retro_reset(void) {

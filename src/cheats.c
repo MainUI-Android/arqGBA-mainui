@@ -575,6 +575,12 @@ static uint32_t parAddress(uint32_t x) {
 	return (x & 0xFFFFF) | ((x << 4) & 0x0F000000);
 }
 
+// The part of a code's value its width takes. A width field of 3 (8 bytes) isn't one codes have, and
+// takes it all: nothing is written or compared at that width.
+static uint32_t operandBits(uint32_t value, int width) {
+	return width < 4 ? value & ((1u << (width * 8)) - 1) : value;
+}
+
 static void parEndBlock(struct CheatSet* set) {
 	size_t size = set->count - set->currentBlock - 1;
 	struct Cheat* block = &set->list[set->currentBlock];
@@ -601,7 +607,7 @@ static bool addParCondition(struct CheatSet* set, uint32_t op1, uint32_t op2) {
 	struct Cheat* cheat = append(set);
 	cheat->address = parAddress(op1);
 	cheat->width = width;
-	cheat->operand = op2 & (0xFFFFFFFFU >> ((4 - width) * 8));
+	cheat->operand = operandBits(op2, width);
 
 	switch (op1 & PAR3_ACTION) {
 	case PAR3_ACTION_NEXT:
@@ -719,7 +725,7 @@ static bool addActionReplayRaw(struct CheatSet* set, uint32_t op1, uint32_t op2)
 	}
 	if (set->incompleteCheat != COMPLETE) {
 		struct Cheat* incomplete = &set->list[set->incompleteCheat];
-		incomplete->operand = op1 & (0xFFFFFFFFU >> ((4 - incomplete->width) * 8));
+		incomplete->operand = operandBits(op1, incomplete->width);
 		if (set->incompleteCheat > 0 && set->list[set->incompleteCheat - 1].type == CHEAT_IF_BUTTON) {
 			set->incompleteCheat = COMPLETE;
 			return true;
@@ -785,7 +791,7 @@ static bool addActionReplayRaw(struct CheatSet* set, uint32_t op1, uint32_t op2)
 	}
 
 	cheat->width = width;
-	cheat->operand = op2 & (0xFFFFFFFFU >> ((4 - width) * 8));
+	cheat->operand = operandBits(op2, width);
 	return true;
 }
 

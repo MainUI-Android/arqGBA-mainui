@@ -200,29 +200,19 @@
 		} \
 	}
 
-// The whole line with horizontal mosaic: each block of pixels repeats its first pixel.
+// The whole line with horizontal mosaic: each block of pixels repeats its first pixel. Where a window
+// starts within a block, its first pixel can be up to two tiles back.
 #define DRAW_BACKGROUND_MODE_0_MOSAIC_16(BLEND, OBJWIN) \
 	x = inX & 7; \
 	if (mosaicWait) { \
 		int baseX = x - (mosaicH - mosaicWait); \
-		if (baseX < 0) { \
-			int disturbX = (16 + baseX) >> 3; \
-			inX -= disturbX << 3; \
-			localX = tileX * 8 + inX; \
-			BACKGROUND_TEXT_SELECT_CHARACTER; \
-			localY = inY & 0x7; \
-			if (TEXT_MAP_VFLIP(mapData)) { \
-				localY = 7 - localY; \
-			} \
-			baseX -= disturbX << 3; \
-			inX += disturbX << 3; \
-		} else { \
-			localX = tileX * 8 + inX; \
-			BACKGROUND_TEXT_SELECT_CHARACTER; \
-			localY = inY & 0x7; \
-			if (TEXT_MAP_VFLIP(mapData)) { \
-				localY = 7 - localY; \
-			} \
+		int back = (7 - baseX) & ~7; \
+		localX = tileX * 8 + inX - back; \
+		baseX += back; \
+		BACKGROUND_TEXT_SELECT_CHARACTER; \
+		localY = inY & 0x7; \
+		if (TEXT_MAP_VFLIP(mapData)) { \
+			localY = 7 - localY; \
 		} \
 		charBase = (background->charBase + (TEXT_MAP_TILE(mapData) << 5)) + (localY << 2); \
 		if (UNLIKELY(charBase >= 0x10000)) { \
@@ -510,45 +500,33 @@
 	x = inX & 7; \
 	if (mosaicWait) { \
 		int baseX = x - (mosaicH - mosaicWait); \
-		if (baseX < 0) { \
-			int disturbX = (16 + baseX) >> 3; \
-			inX -= disturbX << 3; \
-			localX = tileX * 8 + inX; \
-			BACKGROUND_TEXT_SELECT_CHARACTER; \
-			localY = inY & 0x7; \
-			if (TEXT_MAP_VFLIP(mapData)) { \
-				localY = 7 - localY; \
-			} \
-			baseX -= disturbX << 3; \
-			inX += disturbX << 3; \
-		} else { \
-			localX = tileX * 8 + inX; \
-			BACKGROUND_TEXT_SELECT_CHARACTER; \
-			localY = inY & 0x7; \
-			if (TEXT_MAP_VFLIP(mapData)) { \
-				localY = 7 - localY; \
-			} \
+		int back = (7 - baseX) & ~7; \
+		localX = tileX * 8 + inX - back; \
+		baseX += back; \
+		BACKGROUND_TEXT_SELECT_CHARACTER; \
+		localY = inY & 0x7; \
+		if (TEXT_MAP_VFLIP(mapData)) { \
+			localY = 7 - localY; \
 		} \
 		charBase = (background->charBase + (TEXT_MAP_TILE(mapData) << 6)) + (localY << 3); \
 		if (UNLIKELY(charBase >= 0x10000)) { \
 			carryData = 0; \
 		} else { \
-			tileData = load32(vram, charBase); \
 			if (!TEXT_MAP_HFLIP(mapData)) { \
-				if (x >= 4) { \
+				if (baseX >= 4) { \
 					tileData = load32(vram, charBase + 4); \
-					tileData >>= (x - 4) * 8; \
+					tileData >>= (baseX - 4) * 8; \
 				} else { \
 					tileData = load32(vram, charBase); \
-					tileData >>= x * 8; \
+					tileData >>= baseX * 8; \
 				} \
 			} else { \
-				if (x >= 4) { \
+				if (baseX >= 4) { \
 					tileData = load32(vram, charBase); \
-					tileData >>= (7 - x) * 8; \
+					tileData >>= (7 - baseX) * 8; \
 				} else { \
 					tileData = load32(vram, charBase + 4); \
-					tileData >>= (3 - x) * 8; \
+					tileData >>= (3 - baseX) * 8; \
 				} \
 			} \
 			tileData &= 0xFF; \

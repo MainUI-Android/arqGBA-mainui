@@ -205,11 +205,35 @@ static bool copyFile(const char* from, const char* to) {
 	return data != NULL;
 }
 
+// The save directory as the game loaded. On a device that joined a netplay session, the app then names its
+// folder for the host's saves instead, but this device's own save stays where it was, and the core keeps the
+// session's saves itself.
+static char gameSaveDirectory[PATH_SIZE];
+static bool gameSaveDirectoryKept;
+
+void rememberSaveDirectory(void) {
+	gameSaveDirectoryKept = false;
+	snprintf(gameSaveDirectory, sizeof(gameSaveDirectory), "%s", frontendSaveDirectory());
+	gameSaveDirectoryKept = true;
+}
+
+void forgetSaveDirectory(void) {
+	gameSaveDirectoryKept = false;
+}
+
+// Empty when there's none.
+const char* frontendSaveDirectory(void) {
+	const char* saveDirectory = NULL;
+	if (gameSaveDirectoryKept) {
+		return gameSaveDirectory;
+	}
+	return environment(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &saveDirectory) && saveDirectory ? saveDirectory : "";
+}
+
 // RetroArch's save directory, or with a pair file the one its games' saves go in.
 static const char* saveDirectoryFor(char unsorted[PATH_SIZE]) {
-	const char* saveDirectory = NULL;
-	environment(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &saveDirectory);
-	if (pairFile && saveDirectory) {
+	const char* saveDirectory = frontendSaveDirectory();
+	if (pairFile && *saveDirectory) {
 		pairFileSaveDirectory(saveDirectory, pairPath, unsorted, PATH_SIZE);
 		saveDirectory = unsorted;
 	}

@@ -1026,6 +1026,8 @@ Where the hardware gives no answer, these rules apply:
 
 - **Game Boy model (Auto):** Game Boy Color if the header's color flag is `C0`, or `80` unless that
   byte is really the end of an older game's title. Otherwise Game Boy.
+- **Game Boy Color revision:** CPU CGB D, for a game that changes tile sets while a line is being
+  drawn, where the revisions differ.
 - **Unlicensed Game Boy mappers:** chosen by the header logo's checksum, bank-end markers and, for a
   few dumps, the header's CRC.
 - **EEPROM size:** the small one until an address past its end is used.
@@ -1036,9 +1038,26 @@ Where the hardware gives no answer, these rules apply:
   and all of my Game Boy Advance games for 1500 frames on x86-64.
 - **`tests/cpufuzz`:** random ARM and Thumb programs against mGBA.
 - **Hardware test ROMs:** all 28 pass (jsmolka's gba-tests, FuzzARM, NanoBoyAdvance's).
-- **mGBA test suite:** every scored category passes in full except Misc edge, at 6 of 12.
+- **mGBA test suite:** every scored category passes in full. Misc edge's expected cycle counts depend on
+  the compiler that built the suite; with devkitARM 20260221, which its current ones fit, it passes too.
 - **Game Boy test ROMs:** 213 of 236 screens match a SameBoy-based build. The rest are SameSuite's
   APU tests, which time the sound channels to a fraction of a CPU cycle.
+- **Game Boy pictures changed while a line is drawn:** compared with the photos of real screens in
+  Matt Currie's mealybug-tearoom-tests. All 24 for the original Game Boy match, and 18 of 20 for the
+  Color; the other two are 8 pixels off.
+- **Gambatte's hardware tests:** 4386 of 5062 pass; most of the rest time OAM DMA. 14 that 2.6.1
+  passed don't now: eight `dmgpalette_during_m3` tests, which the photos above contradict, and
+  `bgtiledata_spx08`, `spx09` and `spx0A` (`_1` and `_3`), which go by an older Color revision than
+  the CPU CGB D followed here.
+- **Open questions on the Game Boy:** no test or photo I know of settles these.
+  - The sound of games that switch the Color's CPU speed several times with the screen on. Gambatte's
+    tests stop at two returns to normal speed, and 20 of the 71 for one return and then double speed
+    fail. A test with more returns, or a recording from a console, would settle it.
+  - Sprites that a DMA changes between a line's sprite scan and its drawing. One that has left the
+    line is skipped here; a real console may keep the row from the scan. A photo of a test that does
+    this would tell.
+  - Some original games run as a Color, whose sound changed when lines began to be drawn dot by dot.
+    A recording from a Color would tell which is right.
 - **Game Boy games:** all of my Game Boy and Game Boy Color games were started and compared with
   SameBoy: 99% and 97% of them match. The rest are not games (BIOS files, cheat cartridges), betas,
   and unlicensed carts that differ on the other cores too.
@@ -1130,7 +1149,6 @@ The test tools also need an mGBA source tree with `tests/mgba-oracle.patch` appl
 - A few unlicensed Game Boy Color cartridges with undocumented protection chips don't boot.
 - Four Game Boy Advances on one device need a fast device with four cores: each console runs on a
   core of its own, and while they link they often wait for each other.
-- The frontend's netplay connects only to another arq_gba, not to RetroArch.
 - Cheat codes mGBA can't run either (Action Replay's slowdown and disabling codes) are left out. A
   code that hooks one of the game's routines runs as the frame ends instead.
 

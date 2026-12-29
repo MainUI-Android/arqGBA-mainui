@@ -597,6 +597,9 @@ uint32_t jitSlowAccess(struct GBA* gba, int kind, uint32_t address, uint32_t val
 // Throws all compiled code away and starts again from the bottom of the code memory.
 void jitFlush(struct GBA* gba) {
 	struct Jit* jit = gba->jit;
+	if (!jit) {
+		return;
+	}
 	freeAll(jit);
 	for (int i = 0; i < jit->slotCount; ++i) {
 		jit->slots[i].hotCount = 0;
@@ -905,6 +908,9 @@ void jitStateLoaded(struct GBA* gba, bool codeChanged) {
 // Forgets what has been learned about which code rewrites itself, as after a reset.
 void jitForgetRewrites(struct GBA* gba) {
 	struct Jit* jit = gba->jit;
+	if (!jit) {
+		return;
+	}
 	memset(jit->smcCount, 0, sizeof(jit->smcCount));
 	memset(jit->smcShapes, 0, sizeof(jit->smcShapes));
 	memset(jit->formSets, 0, sizeof(jit->formSets));
@@ -2452,7 +2458,7 @@ static void applyPolicies(struct GBA* gba) {
 // events, DMA, IRQs and anything else compiled code leaves to it.
 void jitRunLoop(struct GBA* gba) {
 	struct Jit* jit = gba->jit;
-	if (jit->interpret) {
+	if (!jit || jit->interpret) {
 		leanRunLoop(gba);
 		return;
 	}
@@ -3254,9 +3260,11 @@ bool jitInit(struct GBA* gba) {
 	jit->code = mmap(NULL, jit->codeSize, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	if (jit->code == MAP_FAILED) {
 #endif
+		// A host may refuse memory to run code from (a hardened system, a Mac app signed without the
+		// right to): the interpreter runs the console then, with no recompiler at all.
 		free(jit);
 		gba->jit = NULL;
-		return false;
+		return true;
 	}
 	jit->codeEnd = jit->code + jit->codeSize;
 	jit->markCap = (int) (jit->codeSize >> 20) * MARKS_PER_MIB;

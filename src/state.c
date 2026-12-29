@@ -173,6 +173,10 @@ static void leaveOutHost(const struct GBA* gba, struct GBA* saved) {
 	saved->gpio.clockSlot = 0;
 	saved->ereader.cardsSlot = 0;
 	saved->gpio.clockContextSlot = 0;
+	// Past what waits to be handed over, the sound buffer holds what was handed over already.
+	if (saved->audio.outCount < sizeof(saved->audio.out) / sizeof(saved->audio.out[0])) {
+		memset(&saved->audio.out[saved->audio.outCount], 0, sizeof(saved->audio.out) - saved->audio.outCount * sizeof(saved->audio.out[0]));
+	}
 	saved->savedata.backed = false;
 	saved->renderer.rgb565 = false;
 	saved->renderer.copy = false;
@@ -314,25 +318,32 @@ static uint8_t* moved(struct GBA* gba, uint64_t offset) {
 	return offset ? (uint8_t*) gba + offset : NULL;
 }
 
-// Whether compiled code covers a word that the state holds differently, or was compiled for other
-// wait states.
-static bool codeChanged(const struct GBA* gba, const struct GBA* saved) {
-	if (gba->videoCode || gba->prefetchEnabled != saved->prefetchEnabled || memcmp(gba->waitN16, saved->waitN16, sizeof(gba->waitN16)) ||
-	    memcmp(gba->waitS16, saved->waitS16, sizeof(gba->waitS16)) || memcmp(gba->waitN32, saved->waitN32, sizeof(gba->waitN32)) ||
-	    memcmp(gba->waitS32, saved->waitS32, sizeof(gba->waitS32))) {
-		return true;
-	}
-	for (uint32_t word = 0; word < SIZE_IWRAM / 4; ++word) {
-		if (gba->iwramCode[word] && memcmp(&gba->iwram[word * 4], &saved->iwram[word * 4], 4)) {
-			return true;
+// Tells the recompiler of each word of RAM with compiled code that the state loaded holds
+// differently, as a store to it while playing would: only the blocks compiled from that word go, and
+// a word that keeps changing comes to be read as its code runs. map and was are from before the
+// load.
+static void ramCodeWritten(struct GBA* gba, uint32_t base, const uint8_t* map, const uint8_t* ram, const uint8_t* was, size_t words) {
+	static const uint8_t noCode[64];
+	_Static_assert((SIZE_IWRAM / 4) % sizeof(noCode) == 0 && (SIZE_EWRAM / 4) % sizeof(noCode) == 0,
+	               "RAM code maps must hold whole groups");
+	for (size_t group = 0; group < words; group += sizeof(noCode)) {
+		if (!memcmp(map + group, noCode, sizeof(noCode))) {
+			continue;
+		}
+		for (size_t word = group; word < group + sizeof(noCode); ++word) {
+			if (map[word] && memcmp(ram + word * 4, was + word * 4, 4)) {
+				jitCodeWritten(gba, base + word * 4, 4);
+			}
 		}
 	}
-	for (uint32_t word = 0; word < SIZE_EWRAM / 4; ++word) {
-		if (gba->ewramCode[word] && memcmp(&gba->ewram[word * 4], &saved->ewram[word * 4], 4)) {
-			return true;
-		}
-	}
-	return false;
+}
+
+// Whether all compiled code must go: some of it was compiled from video memory, or for other wait
+// states.
+static bool codeOutdated(const struct GBA* gba, const struct GBA* saved) {
+	return gba->videoCode || gba->prefetchEnabled != saved->prefetchEnabled || memcmp(gba->waitN16, saved->waitN16, sizeof(gba->waitN16)) ||
+	       memcmp(gba->waitS16, saved->waitS16, sizeof(gba->waitS16)) || memcmp(gba->waitN32, saved->waitN32, sizeof(gba->waitN32)) ||
+	       memcmp(gba->waitS32, saved->waitS32, sizeof(gba->waitS32));
 }
 
 // A state comes from a file, or from another console over netplay, so it is checked before it is
@@ -648,14 +659,18 @@ bool gbaLoadState(struct GBA* gba, const void* state, size_t size) {
 		link = &(*link)->next;
 	}
 	stateChecked(gba);
-	bool const flush = codeChanged(host, gba);
+	bool const flush = codeOutdated(host, gba);
 	timingResetNextEvent(gba);
-	free(host);
 
 	if (header.gpioKept && gba->rom) {
 		memcpy(&gba->rom[GPIO_REGISTERS], header.gpioRegisters, sizeof(header.gpioRegisters));
 	}
 	jitStateLoaded(gba, flush);
+	if (gba->jit && !flush) {
+		ramCodeWritten(gba, 0x03000000, host->iwramCode, gba->iwram, host->iwram, sizeof(host->iwramCode));
+		ramCodeWritten(gba, 0x02000000, host->ewramCode, gba->ewram, host->ewram, sizeof(host->ewramCode));
+	}
+	free(host);
 	cartRestore(gba);
 	if (!stateKeepsRenderer) {
 		restorePicture(gba);

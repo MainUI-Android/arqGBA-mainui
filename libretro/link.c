@@ -470,6 +470,9 @@ static void stopReached(struct GBA* machine, void* context, uint32_t late) {
 		exact.held = true;
 		machine->returnRequested = true;
 		timingInterrupt(machine);
+		// a grant heard while waiting has already scheduled the stop, and an event scheduled twice
+		// links to itself
+		timingDeschedule(machine, &exact.stop);
 		timingSchedule(machine, &exact.stop, 0);
 		return;
 	}
