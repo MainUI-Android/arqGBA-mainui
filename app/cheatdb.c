@@ -519,23 +519,29 @@ static void readChtNames(struct ChtFile* file) {
 	if (!f) {
 		return;
 	}
-	char line[512];
-	while (fgets(line, sizeof(line), f)) {
+	char* line = NULL;
+	size_t lineRoom = 0;
+	int room = 0;
+	while (getline(&line, &lineRoom, f) >= 0) {
 		int index;
 		char field[16];
 		char* const equals = strchr(line, '=');
-		if (!equals || sscanf(line, "cheat%d_%15[a-z]", &index, field) != 2 || strcmp(field, "desc") || index < 0 || index > 4000) {
+		if (!equals || sscanf(line, "cheat%d_%15[a-z]", &index, field) != 2 || strcmp(field, "desc") || index < 0) {
 			continue;
 		}
 		char* value = equals + 1 + strspn(equals + 1, " \t\"");
 		value[strcspn(value, "\"\r\n")] = '\0';
-		char (*grown)[128] = realloc(file->names, (size_t) (file->count + 1) * sizeof(*grown));
-		if (!grown) {
-			break;
+		if (file->count == room) {
+			room = room ? room * 2 : 64;
+			char (*grown)[128] = realloc(file->names, (size_t) room * sizeof(*grown));
+			if (!grown) {
+				break;
+			}
+			file->names = grown;
 		}
-		file->names = grown;
 		snprintf(file->names[file->count++], 128, "%s", *value ? value : "(no name)");
 	}
+	free(line);
 	fclose(f);
 }
 
@@ -724,11 +730,7 @@ void cheatGameRows(void) {
 }
 
 // Extras > Cheats > Cheats for the game on top: those Import would take into the cartridge.
-static char (*cartNames)[96];
-// Each one's code as RetroArch writes it, a template's XX still there
-static char (*cartCodes)[160];
-// What the import would do with each (a CART_CHEAT_)
-static unsigned char* cartStates;
+static struct CartridgeCheat* cartCheats;
 static size_t cartNameCount;
 static bool cartListed;
 // The build RetroArch's codes are for, when not the game on top's, else -1; and the game's.
@@ -751,15 +753,8 @@ static void cartCheatsPage(void) {
 		return;
 	}
 	if (!cartListed) {
-		enum { MOST = 1024 };
-		if (!cartNames) {
-			cartNames = malloc(MOST * sizeof(*cartNames));
-			cartCodes = malloc(MOST * sizeof(*cartCodes));
-			cartStates = malloc(MOST);
-		}
-		cartNameCount = cartNames && cartCodes && cartStates
-		                ? libretroCartridgeCheatNames(folder, cartNames, cartCodes, cartStates, MOST, &cartOtherId, &cartGameId, &cartUnread)
-		                : 0;
+		libretroCartridgeCheatsFree(cartCheats, cartNameCount);
+		cartNameCount = libretroCartridgeCheats(folder, &cartCheats, &cartOtherId, &cartGameId, &cartUnread);
 		cartListed = true;
 	}
 	if (!cartNameCount && !cartUnread) {
@@ -793,7 +788,7 @@ static void cartCheatsPage(void) {
 	for (size_t g = 0; g < sizeof(groups) / sizeof(*groups); ++g) {
 		size_t n = 0;
 		for (size_t i = 0; i < cartNameCount; ++i) {
-			n += cartStates[i] == groups[g].state;
+			n += cartCheats[i].state == groups[g].state;
 		}
 		size_t const unread = groups[g].state == CART_CHEAT_CANT ? cartUnread : 0;
 		if (!n && !unread) {
@@ -802,8 +797,8 @@ static void cartCheatsPage(void) {
 		snprintf(headings[g], sizeof(headings[g]), "%s (%zu)", groups[g].title, n + unread);
 		addHeader(headings[g]);
 		for (size_t i = 0; i < cartNameCount; ++i) {
-			if (cartStates[i] == groups[g].state) {
-				addChoice(cartNames[i], cartCodes[i], cheatRow, 0);
+			if (cartCheats[i].state == groups[g].state) {
+				addChoice(cartCheats[i].name, cartCheats[i].code, cheatRow, 0);
 				helpFor(groups[g].help);
 			}
 		}
@@ -832,7 +827,7 @@ static bool isPlaceholder(char c) {
 static bool exampleCode(int kind, size_t* cheat, char* out, size_t size) {
 	for (int pass = 0; pass < 2; ++pass) {
 		for (size_t i = 0; i < cartNameCount; ++i) {
-			const char* p = cartCodes[i];
+			const char* p = cartCheats[i].code;
 			while (*p) {
 				while (*p == '+' || *p == ' ') {
 					++p;
@@ -937,7 +932,7 @@ static void codeGuidePage(void) {
 	static char name[160], code[32];
 	size_t cheat;
 	if (kind != 3 && exampleCode(kind, &cheat, code, sizeof(code))) {
-		snprintf(name, sizeof(name), "Example: %s", cartNames[cheat]);
+		snprintf(name, sizeof(name), "Example: %s", cartCheats[cheat].name);
 		addHeader(name);
 		addChoice(code, "", cheatRow, 0);
 		helpFor("One of the game's cheats, as RetroArch writes it.");

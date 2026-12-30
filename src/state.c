@@ -278,10 +278,10 @@ void gbaSaveState(struct GBA* gba, void* state) {
 	int32_t const elapsed = saved->cpu.cycles;
 	saved->timing.masterCycles += elapsed;
 	saved->timing.globalCycles += elapsed;
-	if (saved->cpu.nextEvent != INT32_MAX) {
-		saved->cpu.nextEvent -= elapsed;
-	}
 	saved->cpu.cycles = 0;
+	// Loading works the next event out from the queue. Until then it may stand at "now", which has
+	// compiled code leave, on one device and not on another.
+	saved->cpu.nextEvent = 0;
 	takeRenderer(gba, &saved->renderer);
 	// What the renderer keeps from the lines it drew depends on which copy drew which line only
 	// with two render workers, and their merged renderer has none of it already

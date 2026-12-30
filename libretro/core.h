@@ -117,7 +117,8 @@ void ereaderForget(void);
 
 // cht.c: RetroArch's cheat database. chtDatabase finds its folder (systemFolder is the frontend's
 // system folder); chtCheats reads the cheats it has for the game at gamePath, those whose every code
-// accepts takes, the file named as the game first, leaving out cheats already read; returns how many.
+// accepts takes, the file named as the game first, leaving out cheats already read; returns how many,
+// *cheats theirs to free with chtFree.
 // With gameId (a Game Boy Advance game's, gbaGameId; -1 for none), of the files for the game's title
 // and regions it reads those whose CodeBreaker master code names that build, when there are any;
 // otherwise all of them, and *otherId (when given) is the build theirs names, else -1. *rejected
@@ -126,15 +127,21 @@ void ereaderForget(void);
 // *zeroed (when given) counts the cheats taken so.
 struct ChtCheat {
 	char description[96];
-	char code[160];
+	// Both as long as they are
+	char* code;
 	// The code as RetroArch writes it, a template's XX still there (code has 0 in its place)
-	char written[160];
+	char* written;
 	// Which of the database's files it came from, in the order read
 	unsigned file;
+	// Of code, to tell those already read
+	uint32_t hash;
 };
 bool chtDatabase(const char* systemFolder, char* out, size_t outSize);
 size_t chtCheats(const char* database, bool advance, const char* gamePath, int gameId, int* otherId, bool (*accepts)(const char* code),
-                 struct ChtCheat* cheats, size_t most, size_t* rejected, size_t* zeroed);
+                 struct ChtCheat** cheats, size_t* rejected, size_t* zeroed);
+void chtFree(struct ChtCheat* cheats, size_t count);
+// Room for the codes of any one of the cheats, in codes of at least digits digits each.
+size_t chtMostCodes(const struct ChtCheat* cheats, size_t count, size_t digits);
 // gbacheats.c: the ID the Future Console Design cartridges and CodeBreaker master codes know a Game
 // Boy Advance game by, a CRC-16 of its first 64 KiB.
 int gbaGameId(const uint8_t* game, size_t size);

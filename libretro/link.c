@@ -245,7 +245,36 @@ static void setReady(bool ready) {
 	}
 }
 
+// Who is on the cable's other end, or -1. A player who joins, or comes back, starts from nothing, so
+// this console forgets what it knew of the one before: who led and how far they had got, the transfers'
+// numbers, and a transfer the one before never answered, which gets nothing.
+static int partner = -1;
+
+static void resetExact(void);
+
+static void partnerChanged(void) {
+	int const self = arqLinkSessionSelf();
+	int const now = !onCable() ? -1 : arqLinkSessionCable(0) == self ? arqLinkSessionCable(1) : arqLinkSessionCable(0);
+	if (now == partner) {
+		return;
+	}
+	partner = now;
+	resetExact();
+	requestCount = 0;
+	nextSeq = 0;
+	taken = 0;
+	offer.sent = false;
+	offered.ready = false;
+	otherMulti = false;
+	ownMultiTold = false;
+	if (own.waiting && !own.answered) {
+		own.in = 0xFFFFFFFF;
+		own.answered = true;
+	}
+}
+
 static void cableChanged(void) {
+	partnerChanged();
 	announce();
 	setReady(onCable() && otherMulti);
 	int const players = onCable() ? 2 : 1;
@@ -663,6 +692,7 @@ static void resetExact(void) {
 
 // The session started: nothing on the cable yet
 static void started(void) {
+	partner = -1;
 	air.self = arqLinkSessionSelf();
 	nextSeq = 0;
 	taken = 0;

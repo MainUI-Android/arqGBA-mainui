@@ -219,20 +219,86 @@ static bool fillValue(char* code, bool (*accepts)(const char* code)) {
 	return mark;
 }
 
+// The cheats read so far.
+struct List {
+	struct ChtCheat* cheats;
+	size_t count;
+	size_t room;
+};
+
+// The same for a code in capitals or not.
+static uint32_t hashOf(const char* code) {
+	uint32_t hash = 2166136261u;
+	for (; *code; ++code) {
+		hash = (hash ^ (uint32_t) tolower((unsigned char) *code)) * 16777619u;
+	}
+	return hash;
+}
+
+// Adds a cheat, its description cut to what a list shows; false if the list has its code already (or
+// there's no memory for it).
+static bool addCheat(struct List* list, const char* description, const char* code, const char* written, unsigned file) {
+	uint32_t const hash = hashOf(code);
+	for (size_t i = 0; i < list->count; ++i) {
+		if (list->cheats[i].hash == hash && !strcasecmp(list->cheats[i].code, code)) {
+			return false;
+		}
+	}
+	if (list->count == list->room) {
+		size_t const room = list->room ? list->room * 2 : 64;
+		struct ChtCheat* const grown = realloc(list->cheats, room * sizeof(*grown));
+		if (!grown) {
+			return false;
+		}
+		list->cheats = grown;
+		list->room = room;
+	}
+	struct ChtCheat* const cheat = &list->cheats[list->count];
+	cheat->code = strdup(code);
+	cheat->written = strdup(written);
+	if (!cheat->code || !cheat->written) {
+		free(cheat->code);
+		free(cheat->written);
+		return false;
+	}
+	snprintf(cheat->description, sizeof(cheat->description), "%.*s", (int) sizeof(cheat->description) - 1, description);
+	cheat->file = file;
+	cheat->hash = hash;
+	++list->count;
+	return true;
+}
+
+void chtFree(struct ChtCheat* cheats, size_t count) {
+	for (size_t i = 0; i < count; ++i) {
+		free(cheats[i].code);
+		free(cheats[i].written);
+	}
+	free(cheats);
+}
+
+size_t chtMostCodes(const struct ChtCheat* cheats, size_t count, size_t digits) {
+	size_t longest = 0;
+	for (size_t i = 0; i < count; ++i) {
+		size_t const length = strlen(cheats[i].code);
+		longest = length > longest ? length : longest;
+	}
+	return longest / digits + 1;
+}
+
 // Adds the cheats in one .cht file whose every code accepts takes, leaving out those already there; a
 // CodeBreaker code written as 12 digits without its + is split in two, and a value left to fill is 0
 // (*zeroed counts those cheats). *rejected counts the others with a code, Game Genie codes for a Game
 // Boy GameShark's aside (the same cheats in its form).
-static size_t readCheats(const char* path, unsigned file, bool (*accepts)(const char* code), struct ChtCheat* cheats, size_t count, size_t most,
-                         size_t* rejected, size_t* zeroed) {
+static void readCheats(const char* path, unsigned file, bool (*accepts)(const char* code), struct List* list, size_t* rejected, size_t* zeroed) {
 	FILE* f = fopen(path, "r");
 	if (!f) {
-		return count;
+		return;
 	}
-	char line[1024];
-	char description[sizeof(cheats->description)] = "";
+	char* line = NULL;
+	size_t lineRoom = 0;
+	char* description = NULL;
 	int describedAs = -1;
-	while (count < most && fgets(line, sizeof(line), f)) {
+	while (getline(&line, &lineRoom, f) >= 0) {
 		int index;
 		char key[16];
 		if (sscanf(line, "cheat%d_%15[a-z]", &index, key) != 2) {
@@ -243,19 +309,26 @@ static size_t readCheats(const char* path, unsigned file, bool (*accepts)(const 
 			continue;
 		}
 		if (!strcmp(key, "desc")) {
-			snprintf(description, sizeof(description), "%s", value);
+			free(description);
+			description = strdup(value);
 			describedAs = index;
 			continue;
 		}
 		if (strcmp(key, "code") || !*value) {
 			continue;
 		}
-		// Codes are joined by +, and a CodeBreaker code's two parts sometimes by a space, or by nothing
-		char normal[sizeof(cheats->code)];
+		// Codes are joined by +, and a CodeBreaker code's two parts sometimes by a space, or by nothing: a
+		// + more for each twelve digits, at most
+		size_t const room = strlen(value) + strlen(value) / 12 + 2;
+		char* const codes = strdup(value);
+		char* const normal = malloc(room);
+		if (!codes || !normal) {
+			free(codes);
+			free(normal);
+			continue;
+		}
 		size_t used = 0;
-		bool fits = strlen(value) < sizeof(normal);
-		char codes[1024];
-		snprintf(codes, sizeof(codes), "%s", value);
+		bool fits = true;
 		bool genie = true;
 		bool filled = false;
 		for (char* code = strtok(codes, "+ "); fits && code; code = strtok(NULL, "+ ")) {
@@ -266,43 +339,25 @@ static size_t readCheats(const char* path, unsigned file, bool (*accepts)(const 
 				twelve = isxdigit((unsigned char) code[i]);
 			}
 			if (twelve) {
-				used += (size_t) snprintf(normal + used, sizeof(normal) - used, "%s%.8s+%s", used ? "+" : "", code, code + 8);
+				used += (size_t) snprintf(normal + used, room - used, "%s%.8s+%s", used ? "+" : "", code, code + 8);
 			} else {
 				fits = accepts(code);
-				used += (size_t) snprintf(normal + used, sizeof(normal) - used, "%s%s", used ? "+" : "", code);
+				used += (size_t) snprintf(normal + used, room - used, "%s%s", used ? "+" : "", code);
 			}
-			fits &= used < sizeof(normal);
 		}
-		if (!used) {
-			continue;
-		}
-		if (!fits) {
+		if (used && !fits) {
 			if (rejected && !(genie && accepts == chtGameSharkCode)) {
 				++*rejected;
 			}
-			continue;
-		}
-		const char* const written = value;
-		value = normal;
-		bool known = false;
-		for (size_t i = 0; i < count && !known; ++i) {
-			known = !strcasecmp(cheats[i].code, value);
-		}
-		if (!fits || known) {
-			continue;
-		}
-		snprintf(cheats[count].code, sizeof(cheats[count].code), "%s", value);
-		snprintf(cheats[count].written, sizeof(cheats[count].written), "%.*s", (int) sizeof(cheats[count].written) - 1, written);
-		snprintf(cheats[count].description, sizeof(cheats[count].description), "%.*s", (int) sizeof(cheats[count].description) - 1,
-		         describedAs == index && *description ? description : value);
-		cheats[count].file = file;
-		++count;
-		if (filled && zeroed) {
+		} else if (used && addCheat(list, describedAs == index && description && *description ? description : normal, normal, value, file) && filled && zeroed) {
 			++*zeroed;
 		}
+		free(codes);
+		free(normal);
 	}
+	free(description);
+	free(line);
 	fclose(f);
-	return count;
 }
 
 // The build a .cht file's codes are for: the game ID in its first CodeBreaker master code (type 0,
@@ -314,8 +369,9 @@ static int masterId(const char* path) {
 		return -1;
 	}
 	int id = -1;
-	char line[1024];
-	while (id < 0 && fgets(line, sizeof(line), f)) {
+	char* line = NULL;
+	size_t lineRoom = 0;
+	while (id < 0 && getline(&line, &lineRoom, f) >= 0) {
 		int index;
 		char key[16];
 		char* value;
@@ -329,12 +385,14 @@ static int masterId(const char* path) {
 			id = id ? id : -2;
 		}
 	}
+	free(line);
 	fclose(f);
 	return id < 0 ? -1 : id;
 }
 
 size_t chtCheats(const char* database, bool advance, const char* gamePath, int gameId, int* otherId, bool (*accepts)(const char* code),
-                 struct ChtCheat* cheats, size_t most, size_t* rejected, size_t* zeroed) {
+                 struct ChtCheat** cheats, size_t* rejected, size_t* zeroed) {
+	*cheats = NULL;
 	if (otherId) {
 		*otherId = -1;
 	}
@@ -344,13 +402,13 @@ size_t chtCheats(const char* database, bool advance, const char* gamePath, int g
 	if (zeroed) {
 		*zeroed = 0;
 	}
-	if (!database || !gamePath || !most) {
+	if (!database || !gamePath) {
 		return 0;
 	}
 	const char* const own = ownName(gamePath);
 	static const char* const gameBoy[] = { "Nintendo - Game Boy", "Nintendo - Game Boy Color", NULL };
 	static const char* const gameBoyAdvance[] = { "Nintendo - Game Boy Advance", NULL };
-	size_t count = 0;
+	struct List list = { 0 };
 	unsigned files = 0;
 	for (const char* const* system = advance ? gameBoyAdvance : gameBoy; *system; ++system) {
 		char folder[PATH_SIZE];
@@ -379,7 +437,9 @@ size_t chtCheats(const char* database, bool advance, const char* gamePath, int g
 		}
 		closedir(d);
 		// In a fixed order, the file named as the game first
-		qsort(names, found, sizeof(*names), (int (*)(const void*, const void*)) strcmp);
+		if (found) {
+			qsort(names, found, sizeof(*names), (int (*)(const void*, const void*)) strcmp);
+		}
 		// The files whose master code names another build than the game's go when one names the game's:
 		// a file's name covers the releases, its codes are for one build ("(USA, Europe)" for USA Rev 1)
 		int* const ids = found ? malloc(found * sizeof(int)) : NULL;
@@ -413,13 +473,14 @@ size_t chtCheats(const char* database, bool advance, const char* gamePath, int g
 				}
 				char path[PATH_SIZE + 260];
 				snprintf(path, sizeof(path), "%.*s/%s", PATH_SIZE - 1, folder, names[i]);
-				count = readCheats(path, files++, accepts, cheats, count, most, rejected, zeroed);
+				readCheats(path, files++, accepts, &list, rejected, zeroed);
 			}
 		}
 		free(ids);
 		free(names);
 	}
-	return count;
+	*cheats = list.cheats;
+	return list.count;
 }
 
 // A Game Genie code for the Game Boy: ABC-DEF, or ABC-DEF-GHI, in hexadecimal digits.

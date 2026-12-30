@@ -6,7 +6,7 @@ corename = "arqGBA"
 supported_extensions = "gba|bin|gb|gbc|gb2|gba2|duck|md0|md1|md2|md20s|md25s"
 license = "GPL-2.0-or-later"
 permissions = ""
-display_version = "2.6.1"
+display_version = "2.7"
 
 # Hardware Information
 manufacturer = "Nintendo / Welback Holdings"

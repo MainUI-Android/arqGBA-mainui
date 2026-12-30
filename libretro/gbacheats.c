@@ -199,6 +199,19 @@ static size_t skipName(const uint8_t* db, size_t at, size_t end) {
 	return at < end ? at + 1 : 0;
 }
 
+static bool hexPart(const char* text, size_t digits, uint32_t* value) {
+	*value = 0;
+	for (size_t i = 0; i < digits; ++i) {
+		char const c = text[i];
+		int const digit = c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+		if (digit < 0) {
+			return false;
+		}
+		*value = *value << 4 | (uint32_t) digit;
+	}
+	return true;
+}
+
 // A cheat's codes from RetroArch's database: pairs of 8 and 4 digits joined by + (or a space). As the
 // CodeBreaker's own engine reads them, a line after a seed is decrypted with its key first, and a seed
 // (type 9) then sets the key for the lines after it. A cheat with a master code (types 0 and 1),
@@ -206,26 +219,25 @@ static size_t skipName(const uint8_t* db, size_t at, size_t end) {
 // after a slide (type 4: one) or a fill list (type 5: one for each three halfwords of its count) are
 // its data, as the engine reads them, not codes.
 static size_t plainCodes(const char* text, struct Key* seed, bool* seeded, uint32_t (*w0s)[2], size_t most, bool* master) {
-	char copy[sizeof(((struct ChtCheat*) 0)->code)];
-	snprintf(copy, sizeof(copy), "%s", text);
 	size_t n = 0;
 	*master = false;
-	char* first = NULL;
+	const char* first = NULL;
+	size_t firstLength = 0;
 	unsigned data = 0;
-	for (char* part = strtok(copy, "+ "); part; part = strtok(NULL, "+ ")) {
+	size_t length;
+	for (const char* part = text; *(part += strspn(part, "+ ")); part += length) {
+		length = strcspn(part, "+ ");
 		if (!first) {
 			first = part;
+			firstLength = length;
 			continue;
 		}
-		unsigned long w0;
-		unsigned long v;
-		char* end;
-		if (strlen(first) != 8 || strlen(part) != 4 || (w0 = strtoul(first, &end, 16), *end) || (v = strtoul(part, &end, 16), *end)) {
+		uint32_t word, low;
+		if (firstLength != 8 || length != 4 || !hexPart(first, 8, &word) || !hexPart(part, 4, &low)) {
 			return 0;
 		}
 		first = NULL;
-		uint32_t word = (uint32_t) w0;
-		uint16_t value = (uint16_t) v;
+		uint16_t value = (uint16_t) low;
 		if (*seeded) {
 			decrypt(seed, &word, &value);
 		}
@@ -343,14 +355,20 @@ int fcdImport(uint8_t* flash, size_t size, const uint8_t* game, size_t gameSize,
 	memcpy(out, db, oursEnd);
 	size_t used = oursEnd;
 	int added = 0;
+	// A CodeBreaker code is 12 digits
+	size_t const most = chtMostCodes(cheats, count, 12);
+	uint32_t(*const codes)[2] = malloc(most * sizeof(*codes));
+	if (!codes) {
+		free(out);
+		return -1;
+	}
 	struct Key seed;
 	bool seeded = false;
 	for (size_t i = 0; i < count; ++i) {
 		// A seed holds for the cheats after it in its own file
 		seeded &= i && cheats[i].file == cheats[i - 1].file;
-		uint32_t codes[64][2];
 		bool master;
-		size_t const n = plainCodes(cheats[i].code, &seed, &seeded, codes, 64, &master);
+		size_t const n = plainCodes(cheats[i].code, &seed, &seeded, codes, most, &master);
 		if (!n) {
 			*unfit += !master;
 			continue;
@@ -389,7 +407,7 @@ int fcdImport(uint8_t* flash, size_t size, const uint8_t* game, size_t gameSize,
 		}
 		name[length] = '\0';
 		size_t const need = 2 + length + n * CODE;
-		if (out[ours] == MOST || used + need + (dbEnd - oursEnd) > end) {
+		if (n > MOST || out[ours] == MOST || used + need + (dbEnd - oursEnd) > end) {
 			++*left;
 			continue;
 		}
@@ -407,6 +425,7 @@ int fcdImport(uint8_t* flash, size_t size, const uint8_t* game, size_t gameSize,
 		++out[ours];
 		++added;
 	}
+	free(codes);
 	memcpy(&out[used], &db[oursEnd], dbEnd - oursEnd);
 	used += dbEnd - oursEnd;
 	memset(&out[used], 0xFF, end - used);
@@ -640,14 +659,21 @@ int arGbaImport(uint8_t* flash, size_t size, const uint8_t* game, size_t gameSiz
 	used = ours - AR_GAMES;
 	size_t const outCount = countAt - AR_GAMES;
 	int added = 0;
+	// A CodeBreaker code is 12 digits
+	size_t const mostCodes = chtMostCodes(cheats, count, 12);
+	uint32_t(*const lines)[2] = malloc(2 * mostCodes * sizeof(*lines));
+	if (!lines) {
+		free(out);
+		return -1;
+	}
+	uint32_t(*const codes)[2] = &lines[mostCodes];
 	struct Key seed;
 	bool seeded = false;
 	for (size_t i = 0; i < count; ++i) {
 		// A seed holds for the cheats after it in its own file
 		seeded &= i && cheats[i].file == cheats[i - 1].file;
-		uint32_t lines[64][2];
 		bool master;
-		size_t const n = plainCodes(cheats[i].code, &seed, &seeded, lines, 64, &master);
+		size_t const n = plainCodes(cheats[i].code, &seed, &seeded, lines, mostCodes, &master);
 		if (!n) {
 			*unfit += !master;
 			continue;
@@ -655,7 +681,6 @@ int arGbaImport(uint8_t* flash, size_t size, const uint8_t* game, size_t gameSiz
 		// As the list's codes: 8 and 16-bit writes only, as the GameShark's or the Action Replay v3's (to
 		// an address it can hold)
 		bool const actionReplay = keys == actionReplaySeeds;
-		uint32_t codes[64][2];
 		bool converts = true;
 		for (size_t c = 0; c < n && converts; ++c) {
 			uint32_t const type = lines[c][0] >> 28;
@@ -711,6 +736,7 @@ int arGbaImport(uint8_t* flash, size_t size, const uint8_t* game, size_t gameSiz
 		write32(&out[outCount], read32(&out[outCount]) + 1);
 		++added;
 	}
+	free(lines);
 	memcpy(&out[used], &flash[ours], listEnd - ours);
 	used += listEnd - ours;
 	memcpy(&flash[AR_GAMES], out, used);
@@ -983,20 +1009,26 @@ int maxImport(uint8_t* flash, size_t size, const uint8_t* game, size_t gameSize,
 	size_t used = listEnd;
 	unsigned cheatsNow = cheatsThere;
 	int added = 0;
+	// A CodeBreaker code is 12 digits
+	size_t const most = chtMostCodes(cheats, count, 12);
+	uint32_t(*const lines)[2] = malloc(2 * most * sizeof(*lines));
+	if (!lines) {
+		free(file);
+		return -1;
+	}
+	uint32_t(*const codes)[2] = &lines[most];
 	struct Key seed;
 	bool seeded = false;
 	for (size_t i = 0; i < count; ++i) {
 		// A seed holds for the cheats after it in its own file
 		seeded &= i && cheats[i].file == cheats[i - 1].file;
-		uint32_t lines[64][2];
 		bool master;
-		size_t const n = plainCodes(cheats[i].code, &seed, &seeded, lines, 64, &master);
+		size_t const n = plainCodes(cheats[i].code, &seed, &seeded, lines, most, &master);
 		if (!n) {
 			*unfit += !master;
 			continue;
 		}
 		// As the Action Replay v3's: writes of 8 and 16 bits, to an address it can hold
-		uint32_t codes[64][2];
 		bool converts = true;
 		for (size_t c = 0; c < n && converts; ++c) {
 			uint32_t const type = lines[c][0] >> 28;
@@ -1051,6 +1083,7 @@ int maxImport(uint8_t* flash, size_t size, const uint8_t* game, size_t gameSize,
 		++cheatsNow;
 		++added;
 	}
+	free(lines);
 	if (!added) {
 		free(file);
 		return 0;

@@ -110,12 +110,17 @@ bool libretroRetroArchCheats(char* out, size_t outSize);
 // for it, or skip it (only a master code, which the cartridge keeps its own of).
 enum { CART_CHEAT_IMPORT, CART_CHEAT_THERE, CART_CHEAT_CANT, CART_CHEAT_NO_ROOM, CART_CHEAT_SKIPPED };
 // The cheats RetroArch's cheat database at folder has for the cheat cartridge's game on top, in forms
-// the import reads: their names, their codes as RetroArch writes them and what the import would do with
-// each (states, a CART_CHEAT_). Returns how many, up to most. *otherId is the build RetroArch's codes
-// are for when it isn't the game on top's (*gameId), else -1; *unread how many more it has in forms the
-// import doesn't read.
-size_t libretroCartridgeCheatNames(const char* folder, char (*names)[96], char (*codes)[160], unsigned char* states, size_t most, int* otherId,
-                                   int* gameId, size_t* unread);
+// the import reads: each one's name, its code as RetroArch writes it and what the import would do with
+// it (a CART_CHEAT_). Returns how many, *list theirs to free with libretroCartridgeCheatsFree. *otherId
+// is the build RetroArch's codes are for when it isn't the game on top's (*gameId), else -1; *unread how
+// many more it has in forms the import doesn't read.
+struct CartridgeCheat {
+	char name[96];
+	char* code;
+	unsigned char state;
+};
+size_t libretroCartridgeCheats(const char* folder, struct CartridgeCheat** list, int* otherId, int* gameId, size_t* unread);
+void libretroCartridgeCheatsFree(struct CartridgeCheat* list, size_t count);
 // How the loaded cheat cartridge's codes are written, where a value is, or NULL without one that imports.
 const char* libretroCartridgeCodeLayout(void);
 // The kind of codes the loaded cheat cartridge's list holds: 0 without one that imports, 1 GameShark

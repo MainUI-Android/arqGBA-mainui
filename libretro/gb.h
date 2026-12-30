@@ -39,6 +39,8 @@ enum LibretroGbBoot {
 bool libretroGbLoad(const void* rom, size_t size, const char* systemDirectory, enum LibretroGbModel, bool colorCorrection,
                     unsigned audioRate, char* error, size_t errorSize);
 void libretroGbUnload(void);
+// Frees the pictures of linked consoles kept in netplay.
+void libretroGbNetPicturesFree(void);
 // Takes effect when a game is loaded or reset.
 void libretroGbSetBootRom(enum LibretroGbBoot);
 // CPU Emulation: the recompiler (where Arqulators has one for this host; the interpreter runs
