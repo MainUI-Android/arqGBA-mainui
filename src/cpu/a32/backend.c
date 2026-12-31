@@ -47,13 +47,13 @@ static void flushCode(void* start, void* end) {
 // Points the branch at site somewhere else. This is how blocks are linked and unlinked.
 // Turns a cartridge block's idle loop head check on or off: its first instruction branches to the
 // check or does nothing.
-void backendIdleHead(struct Block* block, bool on) {
+static void backendIdleHead(struct Block* block, bool on) {
 	uint32_t insn = on ? 0xEA000000 | ((uint32_t) ((block->headStub - (block->headSite + 8)) / 4) & 0xFFFFFF) : 0xE320F000;
 	memcpy(block->headSite, &insn, 4);
 	flushCode(block->headSite, block->headSite + 4);
 }
 
-void backendPatchJump(uint8_t* site, const void* target) {
+static void backendPatchJump(uint8_t* site, const void* target) {
 	patchBranch(site, target);
 	flushCode(site, site + 4);
 }
@@ -671,7 +671,7 @@ static uint8_t* emitMemRoutine(struct Jit* jit, struct Emitter* e, int kind, boo
 	aDpI(e, C_AL, D_CMP, true, 0, R0, REGION_VRAM);
 	uint8_t* toVram = aB(e, C_EQ, NULL);
 	uint8_t* toIo = NULL;
-	if (kind == MEM_LOAD16 || kind == MEM_LOADS16) {
+	if (!store && size <= 2) {
 		aDpI(e, C_AL, D_CMP, true, 0, R0, REGION_IO);
 		toIo = aB(e, C_EQ, NULL);
 	}
@@ -833,9 +833,16 @@ static uint8_t* emitMemRoutine(struct Jit* jit, struct Emitter* e, int kind, boo
 		patchHere(e, toLoad);
 		patchHere(e, toPlain[0]);
 		patchHere(e, toPlain[4]);
+		if (size == 1) {
+			aUbfx(e, R0, R1, 0, 24);
+		}
 		fieldAddr(e, R3, OFF(io));
 		emitLoadData(e, kind, R3);
 		aDpI(e, C_AL, D_ADD, false, R_CYC, R_CYC, fixed);
+		if (romCode && size == 1) {
+			// (a halfword's test of the address leaves it so)
+			emitMissSignal(e, kind, false);
+		}
 		aBx(e, LR);
 	}
 
@@ -849,7 +856,7 @@ static uint8_t* emitMemRoutine(struct Jit* jit, struct Emitter* e, int kind, boo
 // Emits everything shared: the entry and exit, the dispatchers, and the memory routines. They are
 // emitted once and sit before the first block. Shifts by a register need no routine here: the
 // host's follow ARM's rules.
-bool backendInit(struct Jit* jit) {
+static bool backendInit(struct Jit* jit) {
 	struct Emitter e = { .start = jit->codeNext, .p = jit->codeNext, .end = jit->codeEnd };
 	jit->spillRoutine = e.p;
 	emitSpill(&e);
@@ -2953,3 +2960,11 @@ static bool compileInStretch(struct Jit* jit, struct Block* block, struct Inst* 
 	return true;
 }
 
+const struct JitBackend jitNativeBackend = {
+	.init = backendInit,
+	.compile = backendCompile,
+	.patchJump = backendPatchJump,
+	.idleHead = backendIdleHead,
+	.reset = backendReset,
+	.coldSide = backendColdSide,
+};

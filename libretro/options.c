@@ -96,9 +96,10 @@ static struct retro_core_option_v2_definition optionDefinitions[] = {
 	  NULL, "system",
 	  { { "enabled", "Nintendo's (System Folder)" }, { "open-source", "arqGBA's (Built In)" }, { "disabled", "Off" }, { NULL, NULL } }, "enabled" },
 	{ "arq_gba_cpu_core", "CPU Emulation", NULL,
-	  "Recompiler: fastest. Interpreter: runs the game one instruction at a time, with the same timing "
-	  "and results and no generated code; slower, for systems that don't allow generated code.",
-	  NULL, "system", { { "recompiler", "Recompiler" }, { "interpreter", "Interpreter" }, { NULL, NULL } }, "recompiler" },
+	  "Recompiler: fastest. Block Interpreter: a little slower, without generated code, as on systems "
+	  "that don't allow it. Interpreter: one instruction at a time; slowest. All give the same timing "
+	  "and results.",
+	  NULL, "system", { { "recompiler", "Recompiler" }, { "blocks", "Block Interpreter" }, { "interpreter", "Interpreter" }, { NULL, NULL } }, "recompiler" },
 	{ "arq_gba_cpu_clock", "CPU Clock", NULL,
 	  "A faster console CPU: less slowdown. Game speed and music stay the same.",
 	  NULL, "system",

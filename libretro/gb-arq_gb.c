@@ -90,8 +90,8 @@ static char* systemPath;
 static bool hasSystemPath;
 // The boot ROM choice from the option.
 static enum LibretroGbBoot bootWanted = LIBRETRO_GB_BOOT_NINTENDO;
-// CPU Emulation from the option: the recompiler, or the interpreter.
-static bool recompilerWanted = true;
+// CPU Emulation from the option.
+static enum LibretroGbCpu cpuWanted = LIBRETRO_GB_RECOMPILER;
 // -1, or the kind of Mega Duck cartridge (see libretroGbSetMegaDuck)
 static int megaDuckKind = -1;
 // The Mega Duck laptop's controller on the serial port (see libretroGbSetMegaDuckLaptop)
@@ -904,13 +904,18 @@ static void applyCodes(struct Console* c) {
 
 // Puts a console on the CPU Emulation chosen. The recompiler starts the first time it is wanted and
 // then stays, the interpreter running through it while that is chosen (gbJitSetInterpreter), so a
-// console only on the interpreter never generates code.
+// console only on the interpreter never generates code. The block interpreter is the recompiler with
+// another backend.
 static void applyRecompiler(struct GB* gb) {
-	if (recompilerWanted && !gb->jit) {
-		gbJitInit(gb);
+	bool const interpret = cpuWanted == LIBRETRO_GB_INTERPRETER;
+	if (!interpret) {
+		gbJitSetBlocks(gb, cpuWanted == LIBRETRO_GB_BLOCKS ? GB_BLOCKS_ALWAYS : GB_BLOCKS_FALLBACK);
+		if (!gb->jit) {
+			gbJitInit(gb);
+		}
 	}
-	if (gb->jitInterpret == recompilerWanted) {
-		gbJitSetInterpreter(gb, !recompilerWanted);
+	if (gb->jitInterpret != interpret) {
+		gbJitSetInterpreter(gb, interpret);
 	}
 }
 
@@ -1269,8 +1274,8 @@ void libretroGbSetScreen(int which) {
 	setColors();
 }
 
-void libretroGbSetRecompiler(bool on) {
-	recompilerWanted = on;
+void libretroGbSetCpu(enum LibretroGbCpu cpu) {
+	cpuWanted = cpu;
 	for (int i = 0; i < MAX_PLAYERS; ++i) {
 		if (consoles[i].gb) {
 			applyRecompiler(consoles[i].gb);

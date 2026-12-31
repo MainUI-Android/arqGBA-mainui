@@ -45,7 +45,7 @@ static int most(int a, int b) {
 }
 
 // Whether code can store into the instructions after a store; if so, memory routines get its r15.
-static bool ramCode(const struct Compiler* c) {
+static inline bool ramCode(const struct Compiler* c) {
 	return c->region == REGION_IWRAM || c->region == REGION_EWRAM;
 }
 
@@ -135,12 +135,12 @@ static int32_t transferWriteback(const struct Inst* in) {
 
 // The cycles of a block transfer that RAM or video memory serves inline: the same wait for every
 // word, nonsequential or not, and a load's internal cycle.
-static int transferCycles(const struct Compiler* c, const struct Inst* in, int region) {
+static inline int transferCycles(const struct Compiler* c, const struct Inst* in, int region) {
 	return __builtin_popcount(in->list) * (1 + c->gba->waitS32[region]) + (in->load ? 1 : 0);
 }
 
 // Where palette RAM, VRAM or OAM is in struct GBA.
-static int32_t videoMemory(int region) {
+static inline int32_t videoMemory(int region) {
 	return region == REGION_VRAM ? OFF(vram) : region == REGION_OAM ? OFF(oam) : OFF(palette);
 }
 
@@ -414,7 +414,7 @@ static int directBranchCost(const struct Compiler* c, uint32_t target) {
 
 // Returns the shared routine for a kind of access. Cartridge code has its own set, which stop the
 // prefetch buffer on a data access.
-static uint8_t* memRoutine(const struct Compiler* c, int kind) {
+static inline uint8_t* memRoutine(const struct Compiler* c, int kind) {
 	return c->prefetch ? c->jit->romMemRoutines[kind] : c->jit->memRoutines[kind];
 }
 

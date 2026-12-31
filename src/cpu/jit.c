@@ -25,6 +25,7 @@ static struct {
 	int stepMask;
 	int codeMb;
 	bool noReclaim;
+	bool ops;
 } debug;
 
 static void readDebugSettings(void) {
@@ -38,6 +39,8 @@ static void readDebugSettings(void) {
 	// ARQ_GBA_CODE_MB=n: n MiB of code memory, to make slots be reclaimed often in tests
 	debug.codeMb = getenv("ARQ_GBA_CODE_MB") ? (int) strtol(getenv("ARQ_GBA_CODE_MB"), NULL, 10) : 0;
 	debug.noReclaim = getenv("ARQ_GBA_NO_RECLAIM") != NULL;
+	// ARQ_GBA_OPS: the block interpreter from the start, for the tests
+	debug.ops = getenv("ARQ_GBA_OPS") != NULL;
 	if (getenv("ARQ_GBA_PERFMAP")) {
 		char path[64];
 		snprintf(path, sizeof(path), "/tmp/perf-%d.map", (int) getpid());
@@ -267,23 +270,23 @@ static void addPages(struct Jit* jit, struct Block* block) {
 }
 
 // Points jumps into a block that is going away back at their stubs, which look the target up.
-static void unlinkIncoming(struct Block* block) {
+static void unlinkIncoming(struct Jit* jit, struct Block* block) {
 	for (struct Link* link = block->incoming; link; link = link->nextIncoming) {
-		backendPatchJump(link->site, link->stub);
+		jit->backend->patchJump(link->site, link->stub);
 		link->to = NULL;
 	}
 	block->incoming = NULL;
 }
 
 // Also takes a block that is going away off the lists of the blocks it jumps to.
-static void removeOutgoing(struct Block* block) {
+static void removeOutgoing(struct Jit* jit, struct Block* block) {
 	for (int i = 0; i < block->outCount; ++i) {
 		struct Link* link = &block->out[i];
 		if (!link->to) {
 			continue;
 		}
 		// Points the exit back at its stub, so a revived block links afresh.
-		backendPatchJump(link->site, link->stub);
+		jit->backend->patchJump(link->site, link->stub);
 		struct Link** prev = &link->to->incoming;
 		while (*prev && *prev != link) {
 			prev = &(*prev)->nextIncoming;
@@ -323,8 +326,8 @@ static void removeBlock(struct Jit* jit, struct Block* block) {
 	}
 	block->valid = false;
 	countLive(jit, block, false);
-	unlinkIncoming(block);
-	removeOutgoing(block);
+	unlinkIncoming(jit, block);
+	removeOutgoing(jit, block);
 	if (block->twin) {
 		removeBlock(jit, block->twin);
 		// A block that is set aside keeps its careful copy, which comes back with it.
@@ -424,7 +427,7 @@ static void insertRange(struct Block*** list, size_t* count, size_t* cap, struct
 }
 
 static void addRanges(struct Jit* jit, struct Block* block) {
-	if (!block->cold || !backendColdSide(jit, block->entry)) {
+	if (!block->cold || !jit->backend->coldSide(jit, block->entry)) {
 		struct CodeSlot* slot = &jit->slots[(size_t) (block->entry - jit->codeStart) / JIT_SLOT];
 		insertRange(&slot->hot, &slot->hotCount, &slot->hotCap, block, false);
 	}
@@ -454,7 +457,7 @@ static void syncSite(struct GBA* gba) {
 		return;
 	}
 	struct CodeSlot* slot = &jit->slots[(size_t) (ret - jit->codeStart) / JIT_SLOT];
-	bool coldSide = slot->coldCount && backendColdSide(jit, ret);
+	bool coldSide = slot->coldCount && jit->backend->coldSide(jit, ret);
 	struct Block** ranges = coldSide ? slot->cold : slot->hot;
 	size_t lo = 0;
 	size_t hi = coldSide ? slot->coldCount : slot->hotCount;
@@ -615,7 +618,7 @@ void jitFlush(struct GBA* gba) {
 	memset(gba->ewramCode, 0, sizeof(gba->ewramCode));
 	gba->videoCode = false;
 	jit->codeNext = jit->codeStart;
-	backendReset(jit);
+	jit->backend->reset(jit);
 	memset(jit->tiny, 0, sizeof(jit->tiny));
 	memset(jit->siteCache, 0, sizeof(jit->siteCache));
 	// The cartridge may have changed.
@@ -872,19 +875,6 @@ static void setAsideCartridge(struct GBA* gba);
 
 // Called after a save state is loaded: compiled code carries on unless what it was compiled from
 // changed, and the run loop starts afresh.
-// The recompiler keeps track of code written while the interpreter runs, so either can take over
-// between frames; compiled code starts again as after a loaded state.
-void jitSetInterpreter(struct GBA* gba, bool on) {
-	struct Jit* jit = gba->jit;
-	if (!jit || jit->interpret == on) {
-		return;
-	}
-	jit->interpret = on;
-	if (!on) {
-		jitStateLoaded(gba, false);
-	}
-}
-
 void jitStateLoaded(struct GBA* gba, bool codeChanged) {
 	struct Jit* jit = gba->jit;
 	if (!jit) {
@@ -1435,7 +1425,7 @@ static struct Block* revive(struct GBA* gba, uint32_t key) {
 		block->valid = true;
 		countLive(jit, block, true);
 		if (block->headSite) {
-			backendIdleHead(block, jitIsIdleHead(jit, key));
+			jit->backend->idleHead(block, jitIsIdleHead(jit, key));
 		}
 		int kind = block->codeKind;
 		if (kind == CODE_IWRAM || kind == CODE_EWRAM) {
@@ -1603,7 +1593,7 @@ static struct Block* compileBlockTimed(struct GBA* gba, uint32_t pc, bool thumb,
 
 	// A full code memory reclaims a slot to make room, but not the one the block this copies is in.
 	jit->pinned = parent;
-	bool const compiled = backendCompile(jit, block, insts, count, nextOps);
+	bool const compiled = jit->backend->compile(jit, block, insts, count, nextOps);
 	jit->pinned = NULL;
 	if (!compiled) {
 		free(block->sites);
@@ -1653,7 +1643,7 @@ static struct Block* compileBlockTimed(struct GBA* gba, uint32_t pc, bool thumb,
 		snprintf(path, sizeof(path), "%s/%08X%s%s.bin", debug.dumpDir, pc, thumb ? "t" : "a", careful ? "c" : "");
 		FILE* f = fopen(path, "wb");
 		if (f) {
-			const uint8_t* end = block->cold && backendColdSide(jit, block->entry) ? jit->coldNext : jit->codeNext;
+			const uint8_t* end = block->cold && jit->backend->coldSide(jit, block->entry) ? jit->coldNext : jit->codeNext;
 			fwrite(block->entry, 1, end - block->entry, f);
 			fclose(f);
 		}
@@ -1796,7 +1786,7 @@ static void linkExit(struct Jit* jit, struct Link* link, struct Block* target) {
 	link->to = target;
 	link->nextIncoming = target->incoming;
 	target->incoming = link;
-	backendPatchJump(link->site, link->careful ? target->entries[link->index] : target->entry);
+	jit->backend->patchJump(link->site, link->careful ? target->entries[link->index] : target->entry);
 }
 
 // Whether there is memory at a PC to compile from. A BX to an address with bit 1 set leaves ARM
@@ -2230,7 +2220,7 @@ bool jitIsIdleHead(const struct Jit* jit, uint32_t key) {
 static void idleRecompile(struct Jit* jit, uint32_t key) {
 	struct Block* block = findBlock(jit, key);
 	if (block && block->headSite) {
-		backendIdleHead(block, jitIsIdleHead(jit, key));
+		jit->backend->idleHead(block, jitIsIdleHead(jit, key));
 	} else if (block) {
 		removeBlock(jit, block);
 	}
@@ -3239,6 +3229,55 @@ static size_t codeSizeFor(void) {
 }
 #endif
 
+// The host's own backend, unless the block interpreter is asked for or is all there is.
+static const struct JitBackend* chooseBackend(const struct Jit* jit, bool ops) {
+#if !defined(ARQ_GBA_NO_NATIVE)
+	if (jit->executable && !ops) {
+		return &jitNativeBackend;
+	}
+#endif
+	return &jitOpsBackend;
+}
+
+// Lays the empty code memory out for a backend, what its blocks share first.
+static bool startBackend(struct Jit* jit, const struct JitBackend* backend) {
+	jit->backend = backend;
+	jit->codeNext = jit->code;
+	if (!backend->init(jit)) {
+		return false;
+	}
+	jit->codeStart = jit->codeNext;
+	jit->slotCount = (int) ((size_t) (jit->codeEnd - jit->codeStart) / JIT_SLOT);
+	// The miss path exists now
+	for (int i = 0; i < LOOKUP_SIZE; ++i) {
+		emptyLookup(jit, &jit->lookup[i]);
+	}
+	backend->reset(jit);
+	return true;
+}
+
+// Compiled code is kept track of while the interpreter runs, so either can take over between frames;
+// compiled code then starts again as after a loaded state. Changing what blocks compile to drops them.
+void jitSetCore(struct GBA* gba, enum CpuCore core) {
+	struct Jit* jit = gba->jit;
+	if (!jit) {
+		return;
+	}
+	bool const interpret = core == CPU_INTERPRETER;
+	const struct JitBackend* const backend = interpret ? jit->backend : chooseBackend(jit, core == CPU_BLOCKS || debug.ops);
+	if (backend == jit->backend && interpret == jit->interpret) {
+		return;
+	}
+	if (backend != jit->backend) {
+		jitFlush(gba);
+		startBackend(jit, backend);
+	}
+	jit->interpret = interpret;
+	if (!interpret) {
+		jitStateLoaded(gba, false);
+	}
+}
+
 // Maps the code memory, writable and executable, and has the backend emit its shared routines.
 bool jitInit(struct GBA* gba) {
 	readDebugSettings();
@@ -3257,15 +3296,25 @@ bool jitInit(struct GBA* gba) {
 	if (debug.codeMb >= 4 && (size_t) debug.codeMb << 20 < jit->codeSize) {
 		jit->codeSize = (size_t) debug.codeMb << 20;
 	}
+#if !defined(ARQ_GBA_NO_NATIVE)
 	jit->code = mmap(NULL, jit->codeSize, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	jit->executable = jit->code != MAP_FAILED;
+#endif
+	// A host may refuse memory to run code from (a hardened system, a Mac app signed without the
+	// right to): the block interpreter runs the console then.
+	if (!jit->executable) {
+		jit->code = mmap(NULL, jit->codeSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	}
 	if (jit->code == MAP_FAILED) {
 #endif
-		// A host may refuse memory to run code from (a hardened system, a Mac app signed without the
-		// right to): the interpreter runs the console then, with no recompiler at all.
+		// No memory even for that: the exact CPU runs everything.
 		free(jit);
 		gba->jit = NULL;
 		return true;
 	}
+#if defined(__3DS__)
+	jit->executable = true;
+#endif
 	jit->codeEnd = jit->code + jit->codeSize;
 	jit->markCap = (int) (jit->codeSize >> 20) * MARKS_PER_MIB;
 	jit->marks = calloc((size_t) jit->markCap, sizeof(*jit->marks));
@@ -3299,23 +3348,11 @@ bool jitInit(struct GBA* gba) {
 			}
 		}
 	}
-	jit->codeNext = jit->code;
-	if (!backendInit(jit)) {
+	jit->slots = calloc(jit->codeSize / JIT_SLOT + 1, sizeof(*jit->slots));
+	if (!jit->slots || !startBackend(jit, chooseBackend(jit, debug.ops))) {
 		jitDeinit(gba);
 		return false;
 	}
-	jit->codeStart = jit->codeNext;
-	jit->slotCount = (int) ((size_t) (jit->codeEnd - jit->codeStart) / JIT_SLOT);
-	jit->slots = calloc((size_t) (jit->slotCount ? jit->slotCount : 1), sizeof(*jit->slots));
-	if (!jit->slots) {
-		jitDeinit(gba);
-		return false;
-	}
-	// The miss path exists now
-	for (int i = 0; i < LOOKUP_SIZE; ++i) {
-		emptyLookup(jit, &jit->lookup[i]);
-	}
-	backendReset(jit);
 	return true;
 }
 

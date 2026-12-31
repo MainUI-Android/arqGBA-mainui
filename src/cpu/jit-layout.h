@@ -151,7 +151,7 @@ static bool carveStretch(struct Jit* jit, bool fromHot) {
 }
 
 // After a flush, compiling starts in a new stretch.
-void backendReset(struct Jit* jit) {
+static void backendReset(struct Jit* jit) {
 	jit->markCount = 0;
 	jit->freshNext = jit->codeNext;
 	jit->hotEnd = NULL;
@@ -159,7 +159,7 @@ void backendReset(struct Jit* jit) {
 }
 
 // Whether an address is in a stretch's cold part.
-bool backendColdSide(const struct Jit* jit, const uint8_t* p) {
+static bool backendColdSide(const struct Jit* jit, const uint8_t* p) {
 	int lo = 0;
 	int hi = jit->markCount;
 	while (hi - lo > 1) {
@@ -187,7 +187,7 @@ static void abandon(struct Compiler* c) {
 static bool backendCompileHere(struct Jit*, struct Block*, struct Inst*, int, const uint32_t*);
 
 // Counts the bytes each part took.
-bool backendCompile(struct Jit* jit, struct Block* block, struct Inst* insts, int count, const uint32_t* nextOps) {
+static bool backendCompile(struct Jit* jit, struct Block* block, struct Inst* insts, int count, const uint32_t* nextOps) {
 	if (!backendCompileHere(jit, block, insts, count, nextOps)) {
 		return false;
 	}

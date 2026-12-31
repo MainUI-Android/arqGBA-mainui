@@ -43,9 +43,14 @@ void libretroGbUnload(void);
 void libretroGbNetPicturesFree(void);
 // Takes effect when a game is loaded or reset.
 void libretroGbSetBootRom(enum LibretroGbBoot);
-// CPU Emulation: the recompiler (where Arqulators has one for this host; the interpreter runs
-// elsewhere) or the interpreter. Takes effect at once.
-void libretroGbSetRecompiler(bool on);
+// CPU Emulation: the recompiler (the block interpreter where this host has none, or lets no code be
+// made), the block interpreter or the interpreter. Takes effect at once.
+enum LibretroGbCpu {
+	LIBRETRO_GB_RECOMPILER,
+	LIBRETRO_GB_BLOCKS,
+	LIBRETRO_GB_INTERPRETER,
+};
+void libretroGbSetCpu(enum LibretroGbCpu);
 // The Game Boy's output capacitor, which keeps DC out of its sound: as each model has it, the
 // original Game Boy's on every model (removing the offset, keeping the bass), or none.
 enum LibretroGbFilter {

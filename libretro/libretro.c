@@ -512,7 +512,7 @@ unsigned retro_api_version(void) {
 void retro_get_system_info(struct retro_system_info* info) {
 	memset(info, 0, sizeof(*info));
 	info->library_name = "arqGBA";
-	info->library_version = "2.7";
+	info->library_version = "2.8";
 	info->valid_extensions = "gba|bin|gb|gbc|gb2|gba2|duck|md0|md1|md2|md20s|md25s";
 	info->need_fullpath = false;
 	info->block_extract = false;
@@ -1428,16 +1428,25 @@ static void resetAdvance(struct GBA* machine) {
 	gbaReset(machine, skipBios);
 }
 
+// CPU Emulation, and the same for the Game Boy.
+static enum CpuCore cpuCoreChosen(void) {
+	return optionIs(environment, "arq_gba_cpu_core", "interpreter") ? CPU_INTERPRETER : optionIs(environment, "arq_gba_cpu_core", "blocks") ? CPU_BLOCKS : CPU_RECOMPILER;
+}
+
+static enum LibretroGbCpu gbCpuFor(enum CpuCore core) {
+	return core == CPU_INTERPRETER ? LIBRETRO_GB_INTERPRETER : core == CPU_BLOCKS ? LIBRETRO_GB_BLOCKS : LIBRETRO_GB_RECOMPILER;
+}
+
 // Puts the consoles on the CPU Clock chosen, when it changed or a state from another was loaded
 // (loaded).
 // The CPU Clock, and CPU Emulation with it.
 static void applyCpuClock(bool loaded) {
 	libretroGbSetCpuClock(4 + clockNow(), loaded);
-	bool const interpreter = optionIs(environment, "arq_gba_cpu_core", "interpreter");
-	libretroGbSetRecompiler(!interpreter);
+	enum CpuCore const core = cpuCoreChosen();
+	libretroGbSetCpu(gbCpuFor(core));
 	for (int i = 0; !gameBoy && i < playersHere; ++i) {
 		gbaSetOverclock(gbas[i], clockNow());
-		gbaSetInterpreter(gbas[i], interpreter);
+		gbaSetCpuCore(gbas[i], core);
 	}
 }
 
@@ -1577,6 +1586,9 @@ static void attachPorts(void) {
 static void setAdvanceOffsets(void) {
 	static const int32_t behind[MAX_PLAYERS] = { 0, GBA_FRAME_CYCLES / 2, GBA_FRAME_CYCLES / 4, GBA_FRAME_CYCLES * 3 / 4 };
 	memcpy(gbaAhead, behind, sizeof(gbaAhead));
+	memset(gbaShown, 0, sizeof(gbaShown));
+	// No transfer is under way; one left from the game before isn't this one's
+	memset(transfers, 0, sizeof(transfers));
 }
 
 static bool startOtherAdvances(int count, const void* const data[], const size_t sizes[]) {
@@ -3533,7 +3545,7 @@ static bool loadGameBoy(const struct retro_game_info* game, const struct retro_g
 	booting = true;
 	libretroGbSetCpuClock(4 + clockNow(), false);
 	// The Game Boy starts on the CPU Emulation chosen, without generating code for the interpreter.
-	libretroGbSetRecompiler(!optionIs(environment, "arq_gba_cpu_core", "interpreter"));
+	libretroGbSetCpu(gbCpuFor(cpuCoreChosen()));
 	char error[256];
 	libretroGbSelect(0);
 	// An Action Replay runs the game on top of it, which the Game Boy core loads as its cartridge.
@@ -5560,7 +5572,9 @@ void retro_run(void) {
 	// One Frame Late shows the frame before, so its lines are still drawn.
 	videoSetDrawSkipped(frameSkipped && threadedVideo != THREADED_LATE);
 	if (gameBoy) {
-		libretroGbSetDrawn(!frameSkipped && !rerunning());
+		// A linked console's frame can end partway through a picture, which the frames run ahead or
+		// again are part of then: they are drawn too.
+		libretroGbSetDrawn(!frameSkipped && (!rerunning() || togetherRunning()));
 	}
 	// A new LCD Scale, which in RetroArch fits the room told (readOptions holds a larger one back).
 	if (gridAnnounce) {
@@ -5637,6 +5651,9 @@ int joinedPlayer(void) {
 	}
 	return askClientIndex(&client) && client > 0 && client < MAX_PLAYERS ? (int) client : 1;
 }
+
+// The furthest past a frame's end a state's console may stand.
+enum { AHEAD_MOST = 64 * GBA_FRAME_CYCLES };
 
 // When the consoles here stand: frames and time, for the pictures kept in netplay.
 static void linkedPoint(uint32_t key[NET_PICTURES_KEY]) {
@@ -5734,8 +5751,9 @@ static bool loadConsoles(const void* data, size_t size) {
 			return false;
 		}
 		at += gbaStateSize();
-		// A console stops a few cycles past a frame's end, and runs on from there (runAdvances).
-		if (ahead[i] < 0 || ahead[i] >= GBA_FRAME_CYCLES) {
+		// A console stops past a frame's end, and runs on from there (runAdvances): mostly by a few
+		// cycles, but a racing game's by more than a frame. AHEAD_MOST only keeps out a broken state's.
+		if (ahead[i] < 0 || ahead[i] > AHEAD_MOST) {
 			ahead[i] = 0;
 		}
 	}

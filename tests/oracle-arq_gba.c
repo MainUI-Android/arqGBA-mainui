@@ -13,6 +13,10 @@
 
 // cpufuzz's arqGBA side: a bare machine that runs a program from a state to a cycle deadline.
 
+#ifndef ORACLE_CORE
+#define ORACLE_CORE CPU_RECOMPILER
+#endif
+
 static struct GBA* gba;
 static uint8_t* romData;
 static size_t romLength;
@@ -34,6 +38,7 @@ static bool init(const char* bios, uint8_t* rom, size_t romSize) {
 	gbaLoadBios(gba, data, sizeof(data));
 	gbaLoadRom(gba, rom, romSize);
 	memoryReset(gba);
+	gbaSetCpuCore(gba, ORACLE_CORE);
 	gba->cpu.nextEvent = 0x7FFFFFFF;
 	return true;
 }

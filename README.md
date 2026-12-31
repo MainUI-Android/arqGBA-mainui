@@ -80,7 +80,7 @@ standalone frontend shows as one page with headers.
 | | BIOS (applies on restart) | Game Boy Advance | Nintendo's (System Folder), arqGBA's (Built In) |
 | | CPU Clock | Both | 100%, 25% to 400% in steps of 25% |
 | | CPU Clock During Boot | Both | 100%, CPU Clock (with CPU Clock not at 100%) |
-| | CPU Emulation | Both | Recompiler, Interpreter |
+| | CPU Emulation | Both | Recompiler, Block Interpreter, Interpreter |
 | | Low Memory (applies when a game is opened) | Game Boy Advance | Off, On |
 | | Game Boy Model (applies on restart) | Game Boy | Auto, Game Boy, Game Boy Pocket / Light, Game Boy Color, Game Boy Advance |
 | | Game Boy Boot ROM (applies on restart) | Game Boy | Nintendo's (System Folder), arqGBA's (Built In), Off |
@@ -191,13 +191,15 @@ as 3D ones, run smoother. A faster clock uses more of the host's CPU while a gam
 
 ### CPU Emulation
 
-The recompiler turns the game's code into the host's own and is the fastest. The interpreter runs
-the game one instruction at a time and generates no code, for systems that don't allow it; it is
-slower. Both have the same timing, so the game runs the same way on either, save states move between
-them, and netplay players can use different ones. The setting can be changed while a game runs.
-For Game Boy and Game Boy Color games the recompiler is Arqulators' SM83 recompiler, for x86-64,
-AArch64 and 32-bit ARM (ARMv7) on Linux and Android, at a CPU Clock of 100%. Elsewhere, and at other
-clocks, those games run on the interpreter, as the boot ROM always does.
+The recompiler turns the game's code into the host's own and is the fastest. The block interpreter
+translates it the same way, a block at a time, but into operations of its own that need no generated
+code; it is what the recompiler falls back on where a system doesn't allow that. The interpreter runs
+the game one instruction at a time and is the slowest. All three have the same timing, so the game
+runs the same way on any, save states move between them, and netplay players can use different ones.
+The setting can be changed while a game runs.
+For Game Boy and Game Boy Color games these are Arqulators' for the SM83: the recompiler for x86-64,
+AArch64 and 32-bit ARM (ARMv7), and the block interpreter, on Linux and Android at a CPU Clock of
+100%. Elsewhere, and at other clocks, those games run on the interpreter, as the boot ROM always does.
 
 ### Low Memory
 
@@ -341,7 +343,8 @@ device such as the Miyoo Mini, cross-compile with that device's own toolchain fi
         -DCMAKE_C_FLAGS="-march=armv7-a -mfpu=neon -mfloat-abi=hard"
     ninja -C build-armv7
 
-On any other CPU, or with `-DARQ_GBA_JIT=OFF`, the exact CPU runs everything.
+On any other CPU the block interpreter takes the recompiler's place. With `-DARQ_GBA_JIT=OFF`, the
+exact CPU runs everything.
 
 For RetroArch on Android, build with the NDK for `arm64-v8a`, `armeabi-v7a` or `x86_64`. The core is
 then named `arq_gba_libretro_android.so`:
@@ -404,7 +407,7 @@ Select on a controller without one):
 | Y | Show the frame rate |
 | B | Screenshot, as many RetroArch setups have it |
 
-Controls' Quit Twice and Quit Hold change how Quit works. The game still gets a quick Hotkey + Start,
+Controls' Double-Press to Quit and Hold to Quit change how Quit works. The game still gets a quick Hotkey + Start,
 for games that use Select + Start.
 
 For anyone used to RetroArch without a hotkey button, Controls > Controller's Hotkey can be None
@@ -1103,6 +1106,10 @@ x86-64 and counts its own cycles. When an event (timer, video line, DMA, IRQ) fa
 a copy of the block with a check before each instruction takes over. An event the instruction can't
 observe runs after it. For one it can observe, a cycle-exact stepping CPU (`src/cpu/step.c`) runs
 that single instruction.
+
+**Block interpreter.** The recompiler with another backend: the same blocks, cycle counts, links and
+idle loops, compiled to 16-byte operations that one C function runs (`src/cpu/ops/`). An operation can
+take in the ones usually after it: the check for events, a condition, a jump.
 
 **Fewer events.** On a small core an event costs far more than its own work, because handling it
 pushes the game out of the instruction cache. Sound-timer overflows that only feed a FIFO or tick a

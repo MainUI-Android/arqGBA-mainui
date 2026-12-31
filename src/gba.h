@@ -911,7 +911,14 @@ void gbaHalt(struct GBA*);
 void gbaSetOverclock(struct GBA*, int8_t overclock);
 // The table-driven interpreter instead of the recompiler, or the recompiler again; the same machine
 // either way.
-void gbaSetInterpreter(struct GBA*, bool on);
+// What runs the CPU: compiled code, the same blocks as operations C runs (the block interpreter, and
+// what the first means where nobody may make code), or one instruction at a time.
+enum CpuCore {
+	CPU_RECOMPILER,
+	CPU_BLOCKS,
+	CPU_INTERPRETER,
+};
+void gbaSetCpuCore(struct GBA*, enum CpuCore core);
 // Set by the frontend, on the thread that runs the console, for a frame it won't show (Frame Skip):
 // its lines aren't drawn. Kept out of struct GBA, whose state it isn't, and set by a call, as Android's
 // emulated thread-local storage can't link a thread-local variable into code built without LTO.

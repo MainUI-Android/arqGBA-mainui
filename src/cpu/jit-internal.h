@@ -346,8 +346,13 @@ struct DecodedInst {
 	struct Inst in;
 };
 
+struct JitBackend;
+
 struct Jit {
 	struct GBA* gba;
+	const struct JitBackend* backend;
+	// Whether the code memory can hold code the host runs.
+	bool executable;
 	struct DecodedInst decoded[64];
 	struct IdleLoop idleLoops[IDLE_LOOPS];
 	int idleNext;
@@ -453,7 +458,7 @@ struct Jit {
 	uint32_t warmWaits;
 
 	bool flushRequested;
-	// The table-driven interpreter runs instead of compiled code (jitSetInterpreter)
+	// The table-driven interpreter runs instead of compiled code (jitSetCore)
 	bool interpret;
 	// Set when the wait states changed, for the run loop to look at before compiled code runs again
 	// (jit.c: awayFromWaits).
@@ -622,15 +627,24 @@ bool jitHostMemoryLow(void);
 void jitHostFlushCode(void* start, void* end);
 #endif
 
-bool backendInit(struct Jit*);
-bool backendCompile(struct Jit*, struct Block*, struct Inst* insts, int count, const uint32_t* nextOps);
-void backendPatchJump(uint8_t* site, const void* target);
-void backendIdleHead(struct Block*, bool on);
-// Called when the code memory is empty again (at start and after a flush); codeNext is where blocks
-// begin.
-void backendReset(struct Jit*);
-// Whether the address is in the part of the code memory kept for cold code.
-bool backendColdSide(const struct Jit*, const uint8_t* p);
+// What makes blocks into something the host can run. Two can be built in: the host CPU's own, which
+// makes code (a64/, a32/ or x64/), and the block interpreter (ops/), which any host has.
+struct JitBackend {
+	// Emits what blocks share at codeNext.
+	bool (*init)(struct Jit*);
+	bool (*compile)(struct Jit*, struct Block*, struct Inst* insts, int count, const uint32_t* nextOps);
+	void (*patchJump)(uint8_t* site, const void* target);
+	void (*idleHead)(struct Block*, bool on);
+	// Called when the code memory is empty again (at start and after a flush); codeNext is where blocks
+	// begin.
+	void (*reset)(struct Jit*);
+	// Whether the address is in the part of the code memory kept for cold code.
+	bool (*coldSide)(const struct Jit*, const uint8_t* p);
+};
+#if !defined(ARQ_GBA_NO_NATIVE)
+extern const struct JitBackend jitNativeBackend;
+#endif
+extern const struct JitBackend jitOpsBackend;
 // For jit-layout.h when the code memory is full: empties the slot whose compiled code is least in
 // use and returns it, or NULL when none can go (then the caller flushes). Only called while
 // compiling, when no compiled code is running.

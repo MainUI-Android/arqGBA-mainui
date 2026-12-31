@@ -37,14 +37,14 @@ static void flushCode(void* start, void* end) {
 }
 
 // Points the branch at site somewhere else. This is how blocks are linked and unlinked.
-void backendPatchJump(uint8_t* site, const void* target) {
+static void backendPatchJump(uint8_t* site, const void* target) {
 	patchBranch(site, target);
 	flushCode(site, site + 4);
 }
 
 // Turns a cartridge block's idle loop head check on or off: its first instruction branches to the
 // check or does nothing.
-void backendIdleHead(struct Block* block, bool on) {
+static void backendIdleHead(struct Block* block, bool on) {
 	uint32_t insn = on ? 0x14000000 | ((uint32_t) ((block->headStub - block->headSite) / 4) & 0x3FFFFFF) : 0xD503201F;
 	memcpy(block->headSite, &insn, 4);
 	flushCode(block->headSite, block->headSite + 4);
@@ -696,7 +696,7 @@ static uint8_t* emitMemRoutine(struct Jit* jit, struct Emitter* e, int kind, boo
 	aDpImm(e, A_SUBS_IMM, ZR, 2, REGION_VRAM);
 	uint8_t* toVram = aBcond(e, C_EQ, NULL);
 	uint8_t* toIo = NULL;
-	if (kind == MEM_LOAD16 || kind == MEM_LOADS16) {
+	if (!store && size <= 2) {
 		aDpImm(e, A_SUBS_IMM, ZR, 2, REGION_IO);
 		toIo = aBcond(e, C_EQ, NULL);
 	}
@@ -828,6 +828,9 @@ static uint8_t* emitMemRoutine(struct Jit* jit, struct Emitter* e, int kind, boo
 		patchHere(e, toLoad);
 		patchHere(e, toDispcnt);
 		patchHere(e, toKeys);
+		if (size == 1) {
+			aAndBits(e, 4, 0, 0, 24);
+		}
 		aAddImmX(e, 3, R_GBA, OFF(io));
 		emitLoadData(e, kind);
 		aDpImm(e, A_ADD_IMM, R_CYC, R_CYC, fixed);
@@ -844,7 +847,7 @@ static uint8_t* emitMemRoutine(struct Jit* jit, struct Emitter* e, int kind, boo
 
 // Emits everything shared: the entry and exit, the dispatchers, and the memory and shift routines.
 // They are emitted once and sit before the first block.
-bool backendInit(struct Jit* jit) {
+static bool backendInit(struct Jit* jit) {
 	struct Emitter e = { .start = jit->codeNext, .p = jit->codeNext, .end = jit->codeEnd };
 	jit->spillRoutine = e.p;
 	emitSpill(&e);
@@ -3030,3 +3033,11 @@ static bool compileInStretch(struct Jit* jit, struct Block* block, struct Inst* 
 	return true;
 }
 
+const struct JitBackend jitNativeBackend = {
+	.init = backendInit,
+	.compile = backendCompile,
+	.patchJump = backendPatchJump,
+	.idleHead = backendIdleHead,
+	.reset = backendReset,
+	.coldSide = backendColdSide,
+};

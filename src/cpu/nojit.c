@@ -20,7 +20,7 @@ void jitRunLoop(struct GBA* gba) {
 	leanRunLoop(gba);
 }
 
-void jitSetInterpreter(struct GBA* gba, bool on) {
+void jitSetCore(struct GBA* gba, enum CpuCore core) {
 }
 
 void jitInvalidate(struct GBA* gba, uint32_t address, uint32_t size) {

@@ -65,7 +65,7 @@ set(CORE_SOURCES
 	src/video/video.c
 )
 
-option(ARQ_GBA_JIT "Build the recompiler, where there is a backend for the CPU" ON)
+option(ARQ_GBA_JIT "Build the recompiler and the block interpreter" ON)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
 	list(APPEND CORE_SOURCES src/video/render-x86.c)
 	set(BACKEND src/cpu/x64/backend.c)
@@ -88,10 +88,14 @@ int main(void) { return 0; }" ARQ_GBA_THUMB2)
 		add_compile_options($<$<COMPILE_LANGUAGE:C>:-mthumb>)
 	endif()
 endif()
-if(ARQ_GBA_JIT AND BACKEND)
-	list(APPEND CORE_SOURCES src/cpu/jit.c ${BACKEND})
+if(ARQ_GBA_JIT)
+	list(APPEND CORE_SOURCES src/cpu/jit.c src/cpu/ops/backend.c ${BACKEND})
+	if(NOT BACKEND)
+		message(STATUS "No recompiler for this CPU: the block interpreter runs games")
+		add_compile_definitions(ARQ_GBA_NO_NATIVE)
+	endif()
 else()
-	message(STATUS "No recompiler: every instruction runs on the exact CPU")
+	message(STATUS "No recompiler or block interpreter: every instruction runs on the exact CPU")
 	list(APPEND CORE_SOURCES src/cpu/nojit.c)
 endif()
 
@@ -105,7 +109,15 @@ include(CheckIPOSupported)
 check_ipo_supported(RESULT ipo)
 if(ipo)
 	set_property(TARGET arq_gba PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
+	# By itself: its size changes how the rest is inlined, which costs the recompiler's slow accesses.
+	set(OPS_FLAGS -fno-lto)
 endif()
+# Clang takes minutes to copy every operation's jump to the next into the operations before it, and
+# the copies are no faster.
+if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+	list(APPEND OPS_FLAGS -mllvm -tail-dup-indirect-size=0)
+endif()
+set_source_files_properties(src/cpu/ops/backend.c PROPERTIES COMPILE_OPTIONS "${OPS_FLAGS}")
 target_include_directories(arq_gba PUBLIC src)
 
 # arqGB, the Game Boy and Game Boy Color, is Arqulators' (arqulators-gb)
@@ -124,6 +136,14 @@ target_link_libraries(gbcmp arqulators-gb ${CMAKE_DL_LIBS} m)
 # The table-driven CPU against the exact one, an instruction at a time
 add_executable(leancmp EXCLUDE_FROM_ALL tests/leancmp.c)
 target_link_libraries(leancmp arq_gba m pthread ZLIB::ZLIB)
+
+# The recompiler, the block interpreter and the interpreter against each other, a frame at a time
+add_executable(corecmp EXCLUDE_FROM_ALL tests/corecmp.c)
+target_link_libraries(corecmp arq_gba m pthread ZLIB::ZLIB)
+# and on random programs, against the interpreter: the recompiler, or with ARQ_GBA_OPS set the block
+# interpreter
+add_executable(corefuzz EXCLUDE_FROM_ALL tests/cpufuzz.c tests/oracle-arq_gba.c tests/oracle-interpreter.c)
+target_link_libraries(corefuzz arq_gba m pthread ZLIB::ZLIB)
 
 # Loading a state keeps the code compiled from RAM, but that of the words the state holds differently
 if(ARQ_GBA_JIT AND BACKEND)

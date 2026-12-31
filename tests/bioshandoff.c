@@ -77,7 +77,7 @@ int main(int argc, char** argv) {
 	gbaLoadRom(gba, rom, romSize);
 	gba->gpio.clock = fixedTime;
 	// The exact interpreter, an instruction at a time.
-	gbaSetInterpreter(gba, true);
+	gbaSetCpuCore(gba, CPU_INTERPRETER);
 	gbaReset(gba, false);
 	if (gba->cpu.r[15] >> 24 == 0x08) {
 		printf("the game was started without the BIOS: its logo isn't right\n");
