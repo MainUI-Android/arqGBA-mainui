@@ -320,6 +320,28 @@ void* gameRead(const char* path, size_t* size) {
 	return data;
 }
 
+bool gameJustUnpacked(const char* path) {
+	struct stat info;
+	time_t const now = time(NULL);
+	// Written in the last seconds, in a folder with an archive in it.
+	if (!path || stat(path, &info) || info.st_mtime < now - 10 || info.st_mtime > now + 10) {
+		return false;
+	}
+	char folder[4096];
+	gameFolder(path, folder, sizeof(folder));
+	DIR* dir = opendir(folder);
+	if (!dir) {
+		return false;
+	}
+	bool found = false;
+	struct dirent* entry;
+	while (!found && (entry = readdir(dir))) {
+		found = path_is_compressed_file(entry->d_name);
+	}
+	closedir(dir);
+	return found;
+}
+
 bool choiceRecall(const char* memoryFile, const char* firstPath, char* out, size_t outSize) {
 	FILE* f = fopen(memoryFile, "r");
 	if (!f) {

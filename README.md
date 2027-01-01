@@ -81,7 +81,7 @@ standalone frontend shows as one page with headers.
 | | CPU Clock | Both | 100%, 25% to 400% in steps of 25% |
 | | CPU Clock During Boot | Both | 100%, CPU Clock (with CPU Clock not at 100%) |
 | | CPU Emulation | Both | Recompiler, Block Interpreter, Interpreter |
-| | Low Memory (applies when a game is opened) | Game Boy Advance | Off, On |
+| | Low Memory (applies when a game is opened) | Game Boy Advance | Off, On, Max (Unzipped Only) |
 | | Game Boy Model (applies on restart) | Game Boy | Auto, Game Boy, Game Boy Pocket / Light, Game Boy Color, Game Boy Advance |
 | | Game Boy Boot ROM (applies on restart) | Game Boy | Nintendo's (System Folder), arqGBA's (Built In), Off |
 | | Mega Duck Laptop (applies on restart) | Mega Duck | Auto (for `.md0`), On, Off |
@@ -203,12 +203,15 @@ AArch64 and 32-bit ARM (ARMv7), and the block interpreter, on Linux and Android 
 
 ### Low Memory
 
-With Low Memory on, RetroArch leaves loading the game to the core, which maps the file into memory
-instead of keeping a copy. The host then reads only the parts of the game in use and can drop them
-again. Games with a soft patch beside them, and files over 32 MiB, load as they do with Low Memory
-off. It works best with unzipped games: RetroArch unpacks a zipped game to a temporary folder away
-from its soft patch, so the game runs unpatched. The standalone frontend always gives the core the
-game itself, so it doesn't show Low Memory.
+RetroArch and the core normally each keep a copy of the game in memory. On leaves only RetroArch's.
+Max leaves neither: the game is read from its file as needed. Games with a soft patch and files over
+32 MiB load as with Off, and so do zipped games with On.
+
+Use Max only with unzipped games. Without a cache folder set (Settings > Directory), RetroArch unpacks a
+zipped game beside the zip, over an unzipped copy of the same name, and deletes it when the game closes.
+A message on the screen says so when it has. The game can also run without its soft patch.
+
+The standalone frontend gives the core the game itself, so it doesn't show Low Memory.
 
 ### Frame Skip
 

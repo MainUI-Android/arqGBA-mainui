@@ -33,6 +33,9 @@ size_t gamesListRanked(const char* loadedPath, int kind, long long (*rank)(const
 void gamesFree(struct ListedGame* games, size_t count);
 // Reads a game file, taking the game out of a .zip or .7z. Returns NULL if it can't.
 void* gameRead(const char* path, size_t* size);
+
+// Whether the frontend seems to have just unpacked this game beside its archive, and so will delete it.
+bool gameJustUnpacked(const char* path);
 // A game's file name without its folder or extension, as its save is named; and its folder. A
 // frontend names a game in an archive "game.zip#game.gb": the archive is the file.
 void gameName(const char* gamePath, char* out, size_t outSize);

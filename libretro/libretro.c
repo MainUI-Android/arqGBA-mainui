@@ -479,9 +479,16 @@ void retro_set_environment(retro_environment_t callback) {
 		genieOptions[2] = optionDefinition("arq_gba_game_genie_code_3");
 		findSaveOptions();
 	}
-	// Low Memory: the frontend gives the core the game's path, and the core maps the file.
+	// Low Memory's Max: the frontend gives the core only the game's path, and keeps no copy itself.
+	// Only Max: for a zipped game, RetroArch then unpacks it beside the zip when it has no cache
+	// folder, over a file of the same name, and deletes that afterwards. On the 3DS, On does it too,
+	// as two copies of a big game don't fit.
 	static const struct retro_system_content_info_override mapped[] = { { "gba|bin", true, false }, { NULL, false, false } };
-	if (optionIs(environment, "arq_gba_low_memory", "enabled")) {
+	bool pathOnly = optionIs(environment, "arq_gba_low_memory", "unzipped");
+#if defined(__3DS__)
+	pathOnly = pathOnly || optionIs(environment, "arq_gba_low_memory", "enabled");
+#endif
+	if (pathOnly) {
 		callback(RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE, (void*) mapped);
 	}
 }
@@ -512,7 +519,7 @@ unsigned retro_api_version(void) {
 void retro_get_system_info(struct retro_system_info* info) {
 	memset(info, 0, sizeof(*info));
 	info->library_name = "arqGBA";
-	info->library_version = "2.8";
+	info->library_version = "2.8.1";
 	info->valid_extensions = "gba|bin|gb|gbc|gb2|gba2|duck|md0|md1|md2|md20s|md25s";
 	info->need_fullpath = false;
 	info->block_extract = false;
@@ -1472,16 +1479,42 @@ static void checkBooted(void) {
 
 static void* readPatched(const char* path, size_t* size);
 
-// With Low Memory, the frontend leaves the game to the core, which maps it from its file unless it
-// has a patch to apply.
+// Whether a file holds exactly these bytes: not for a game in an archive, or one the frontend patched.
+static bool fileHolds(const char* path, const uint8_t* data, size_t size) {
+	FILE* f = path && *path ? fopen(path, "rb") : NULL;
+	if (!f) {
+		return false;
+	}
+	static uint8_t part[0x10000];
+	size_t at = 0;
+	size_t got;
+	while ((got = fread(part, 1, sizeof(part), f)) && got <= size - at && !memcmp(part, data + at, got)) {
+		at += got;
+	}
+	bool const same = !got && !ferror(f) && at == size;
+	fclose(f);
+	return same;
+}
+
+// With Low Memory, the core maps the game from its file instead of keeping its own copy, unless it's
+// in an archive or has a patch to apply.
 static bool loadCartridge(struct GBA* machine, const struct retro_game_info* game) {
 	bool const fastSaves = optionIs(environment, "arq_gba_fast_flash_saves", "enabled");
 	if (game->data) {
+#if !defined(__3DS__)
+		if (!optionIs(environment, "arq_gba_low_memory", "disabled") && fileHolds(game->path, game->data, game->size)
+		    && gbaMapRom(machine, game->path)) {
+			return true;
+		}
+#endif
 		bool const loaded = gbaLoadRom(machine, game->data, game->size);
 		if (loaded && fastSaves) {
 			savedataSkipFlashTimer(machine);
 		}
 		return loaded;
+	}
+	if (gameJustUnpacked(game->path)) {
+		showMessage("arqGBA: RetroArch unpacked this game beside its zip and deletes it on closing. Set Low Memory to On for zipped games");
 	}
 	if (!patchesBeside(game->path) && gbaMapRom(machine, game->path)) {
 #if defined(__3DS__)

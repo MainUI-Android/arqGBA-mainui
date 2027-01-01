@@ -177,10 +177,10 @@ static struct retro_core_option_v2_definition optionDefinitions[] = {
 	  "CPU cores for the LCD effects. Auto leaves one core free.",
 	  NULL, "system_performance", { { "auto", "Auto" }, { "1", "1" }, { "2", "2" }, { "3", "3" }, { "4", "4" }, { NULL, NULL } }, "auto" },
 	{ "arq_gba_low_memory", "Low Memory", NULL,
-	  "Reads the game from its file as needed instead of loading it all, for devices short of memory. Use "
-	  "unzipped games: zipped ones lose their patch. Applies when a game is opened.",
+	  "Uses less memory for the game. Max saves the most, but opening a zipped game can delete an unzipped "
+	  "copy beside it. Applies when a game is opened.",
 	  NULL, "system_performance",
-	  { { "disabled", "Off" }, { "enabled", "On" }, { NULL, NULL } }, "disabled" },
+	  { { "disabled", "Off" }, { "enabled", "On" }, { "unzipped", "Max (Unzipped Only)" }, { NULL, NULL } }, "disabled" },
 	{ "arq_gba_fast_flash_saves", "Fast Flash Saves", NULL,
 	  "Skips the per-byte timeout in Nintendo's flash save code, so saving doesn't slow the game. Saves are "
 	  "identical. Applies on next load; every netplay player needs the same setting.",
