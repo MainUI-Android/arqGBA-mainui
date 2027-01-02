@@ -4,6 +4,7 @@
  * Licensed under the GNU General Public License, version 2 or (at your option) any later version: see LICENSE. */
 #include "../jit-internal.h"
 #include "a64/emit.h"
+#include "codemem.h"
 
 #include <stddef.h>
 #include <stdio.h>
@@ -33,7 +34,7 @@ static const int8_t hostReg[16] = { 22, 23, 24, 25, 26, 27, 28, 29, 9, 10, 11, 1
 // Tells the host about code that was written or changed; otherwise it may run what was there
 // before.
 static void flushCode(void* start, void* end) {
-	__builtin___clear_cache((char*) start, (char*) end);
+	codeMemFlush((char*) start, (char*) end);
 }
 
 // Points the branch at site somewhere else. This is how blocks are linked and unlinked.

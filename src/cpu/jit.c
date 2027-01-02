@@ -10,6 +10,7 @@
 #include <unistd.h>
 #if !defined(__3DS__)
 #include <sys/mman.h>
+#include "codemem.h"
 #endif
 
 // Settings from the environment for finding faults, read as the first console starts, before any
@@ -269,10 +270,23 @@ static void addPages(struct Jit* jit, struct Block* block) {
 	}
 }
 
+// Brackets a backend's writes to the code memory, the block interpreter's operations too. Only
+// memory that code runs from is switched: a host that refused it may fault the switch.
+#define WRITE_CODE(jit, write) \
+	do { \
+		if ((jit)->executable) { \
+			codeMemWrite(); \
+		} \
+		write; \
+		if ((jit)->executable) { \
+			codeMemRun(); \
+		} \
+	} while (0)
+
 // Points jumps into a block that is going away back at their stubs, which look the target up.
 static void unlinkIncoming(struct Jit* jit, struct Block* block) {
 	for (struct Link* link = block->incoming; link; link = link->nextIncoming) {
-		jit->backend->patchJump(link->site, link->stub);
+		WRITE_CODE(jit, jit->backend->patchJump(link->site, link->stub));
 		link->to = NULL;
 	}
 	block->incoming = NULL;
@@ -286,7 +300,7 @@ static void removeOutgoing(struct Jit* jit, struct Block* block) {
 			continue;
 		}
 		// Points the exit back at its stub, so a revived block links afresh.
-		jit->backend->patchJump(link->site, link->stub);
+		WRITE_CODE(jit, jit->backend->patchJump(link->site, link->stub));
 		struct Link** prev = &link->to->incoming;
 		while (*prev && *prev != link) {
 			prev = &(*prev)->nextIncoming;
@@ -1425,7 +1439,7 @@ static struct Block* revive(struct GBA* gba, uint32_t key) {
 		block->valid = true;
 		countLive(jit, block, true);
 		if (block->headSite) {
-			jit->backend->idleHead(block, jitIsIdleHead(jit, key));
+			WRITE_CODE(jit, jit->backend->idleHead(block, jitIsIdleHead(jit, key)));
 		}
 		int kind = block->codeKind;
 		if (kind == CODE_IWRAM || kind == CODE_EWRAM) {
@@ -1593,7 +1607,8 @@ static struct Block* compileBlockTimed(struct GBA* gba, uint32_t pc, bool thumb,
 
 	// A full code memory reclaims a slot to make room, but not the one the block this copies is in.
 	jit->pinned = parent;
-	bool const compiled = jit->backend->compile(jit, block, insts, count, nextOps);
+	bool compiled;
+	WRITE_CODE(jit, compiled = jit->backend->compile(jit, block, insts, count, nextOps));
 	jit->pinned = NULL;
 	if (!compiled) {
 		free(block->sites);
@@ -1786,7 +1801,7 @@ static void linkExit(struct Jit* jit, struct Link* link, struct Block* target) {
 	link->to = target;
 	link->nextIncoming = target->incoming;
 	target->incoming = link;
-	jit->backend->patchJump(link->site, link->careful ? target->entries[link->index] : target->entry);
+	WRITE_CODE(jit, jit->backend->patchJump(link->site, link->careful ? target->entries[link->index] : target->entry));
 }
 
 // Whether there is memory at a PC to compile from. A BX to an address with bit 1 set leaves ARM
@@ -2220,7 +2235,7 @@ bool jitIsIdleHead(const struct Jit* jit, uint32_t key) {
 static void idleRecompile(struct Jit* jit, uint32_t key) {
 	struct Block* block = findBlock(jit, key);
 	if (block && block->headSite) {
-		jit->backend->idleHead(block, jitIsIdleHead(jit, key));
+		WRITE_CODE(jit, jit->backend->idleHead(block, jitIsIdleHead(jit, key)));
 	} else if (block) {
 		removeBlock(jit, block);
 	}
@@ -3243,7 +3258,9 @@ static const struct JitBackend* chooseBackend(const struct Jit* jit, bool ops) {
 static bool startBackend(struct Jit* jit, const struct JitBackend* backend) {
 	jit->backend = backend;
 	jit->codeNext = jit->code;
-	if (!backend->init(jit)) {
+	bool ok;
+	WRITE_CODE(jit, ok = backend->init(jit));
+	if (!ok) {
 		return false;
 	}
 	jit->codeStart = jit->codeNext;
@@ -3297,7 +3314,7 @@ bool jitInit(struct GBA* gba) {
 		jit->codeSize = (size_t) debug.codeMb << 20;
 	}
 #if !defined(ARQ_GBA_NO_NATIVE)
-	jit->code = mmap(NULL, jit->codeSize, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	jit->code = mmap(NULL, jit->codeSize, PROT_READ | PROT_WRITE | PROT_EXEC, CODEMEM_FLAGS, -1, 0);
 	jit->executable = jit->code != MAP_FAILED;
 #endif
 	// A host may refuse memory to run code from (a hardened system, a Mac app signed without the
